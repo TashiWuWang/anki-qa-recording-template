@@ -1,5 +1,3 @@
-<link rel="stylesheet" href="github-markdown.css">
-
 {{FrontSide}}
 
 <div class='back'>
@@ -58,8 +56,8 @@
     applyScheme(el);
   });
 
-  // Anki 切换昼夜主题时，同步更新已渲染的 markmap-view
-  if (window.MutationObserver) {
+  // Anki 切换昼夜主题时，同步更新已渲染的 markmap-view；没有导图就不挂监听。
+  if (window.MutationObserver && document.querySelector('.markmap')) {
     var observer = new MutationObserver(function() {
       document.querySelectorAll('markmap-view, .markmap').forEach(applyScheme);
     });
@@ -73,16 +71,38 @@
 })();
 </script>
 
-<script src="markdown-it.min.js"></script>
-<script src="markdown-it-custom.js"></script>
-<script src="markmap-autoloader.js?v=1.1.2custom"></script>
-
 <script>
 (function() {
   function run() {
     var MD_SELECTOR = '.md, .markdown-body';
 
-    (function renderMarkdownElements() {
+    // 按需加载媒体：只有内容含对应元素时才注入标签。
+    // 用 data 标记而不是 window 全局判断，兼容 Anki 复用 webview 与重建文档两种情况。
+    function loadScript(src, flag) {
+      if (document.querySelector('script[data-' + flag + ']')) return Promise.resolve();
+      return new Promise(function(resolve, reject) {
+        var s = document.createElement('script');
+        s.src = src;
+        s.setAttribute('data-' + flag, '1');
+        s.onload = resolve;
+        s.onerror = function() { reject(new Error('媒体加载失败：' + src)); };
+        document.head.appendChild(s);
+      });
+    }
+    function loadCss(href, flag) {
+      if (document.querySelector('link[data-' + flag + ']')) return Promise.resolve();
+      return new Promise(function(resolve, reject) {
+        var l = document.createElement('link');
+        l.rel = 'stylesheet';
+        l.href = href;
+        l.setAttribute('data-' + flag, '1');
+        l.onload = resolve;
+        l.onerror = function() { reject(new Error('样式加载失败：' + href)); };
+        document.head.appendChild(l);
+      });
+    }
+
+    function renderMarkdownElements() {
       if (typeof window.markdownit === 'undefined') {
         console.warn('markdown-it 未加载');
         return;
@@ -107,9 +127,9 @@
         if (el.classList.contains('markmap')) return;
         el.innerHTML = md.render(getMdSource(el));
       });
-    })();
+    }
 
-    (function() {
+    function calculateStats() {
       function countChineseAndWords(text) {
         var cleaned = text.replace(/【.*?】/g, '');
         var bmp = (cleaned.match(/[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/g) || []).length;
@@ -123,46 +143,42 @@
         cloneEl.querySelectorAll('sub').forEach(function(sub) { sub.remove(); });
         return countChineseAndWords(cloneEl.textContent || '');
       }
-      function calculateStats() {
-        var back = document.querySelector('.back');
-        if (!back) return;
-        var clone = back.cloneNode(true);
-        clone.querySelectorAll('#dragMask, #tmpRecBar, code, .markmap, .markmap-svg, .anki-comment').forEach(function(el) { el.remove(); });
+      var back = document.querySelector('.back');
+      if (!back) return;
+      var clone = back.cloneNode(true);
+      clone.querySelectorAll('#dragMask, #tmpRecBar, code, .markmap, .markmap-svg, .anki-comment').forEach(function(el) { el.remove(); });
 
-        function sumMd() {
-          var total = 0;
-          Array.prototype.forEach.call(clone.querySelectorAll(MD_SELECTOR), function(el) {
-            if (el.parentElement && el.parentElement.closest(MD_SELECTOR)) return;
-            var part = el.cloneNode(true);
-            part.querySelectorAll('.zd, .fz').forEach(function(x) { x.remove(); });
-            total += countUnits(part);
-          });
-          return total;
-        }
-        function sum(sel) {
-          var total = 0;
-          clone.querySelectorAll(sel).forEach(function(el) { total += countUnits(el); });
-          return total;
-        }
-        var frontEl = document.getElementById('apFront') || document.querySelector('.front');
-        var frontUnits = frontEl ? countUnits(frontEl) : 0;
-        var stat = document.getElementById('stat');
-        if (stat) {
-          stat.style.whiteSpace = 'normal';
-          stat.innerHTML = '📊 正面：' + frontUnits + '字｜md：' + sumMd() + '字｜zd：' + sum('.zd') + '字｜fz：' + sum('.fz') + '字';
-        }
+      function sumMd() {
+        var total = 0;
+        Array.prototype.forEach.call(clone.querySelectorAll(MD_SELECTOR), function(el) {
+          if (el.parentElement && el.parentElement.closest(MD_SELECTOR)) return;
+          var part = el.cloneNode(true);
+          part.querySelectorAll('.zd, .fz').forEach(function(x) { x.remove(); });
+          total += countUnits(part);
+        });
+        return total;
       }
-      calculateStats();
-    })();
+      function sum(sel) {
+        var total = 0;
+        clone.querySelectorAll(sel).forEach(function(el) { total += countUnits(el); });
+        return total;
+      }
+      var frontEl = document.getElementById('apFront') || document.querySelector('.front');
+      var frontUnits = frontEl ? countUnits(frontEl) : 0;
+      var stat = document.getElementById('stat');
+      if (stat) {
+        stat.style.whiteSpace = 'normal';
+        stat.innerHTML = '📊 正面：' + frontUnits + '字｜md：' + sumMd() + '字｜zd：' + sum('.zd') + '字｜fz：' + sum('.fz') + '字';
+      }
+    }
 
-    // ========== 拖拽遮罩（避开录音区，基于 back.offsetHeight，留1.5rem间隙） ==========
+    // 拖拽遮罩（不依赖媒体资源）
     (function() {
       var head = document.getElementById('apHead');
       var mask = document.getElementById('dragMask');
       var back = document.querySelector('.back');
       if (!mask || !back) return;
-      
-      // 1. 计算录音区高度并存入 CSS 变量供布局抵消
+
       var headH = head ? head.offsetHeight : 0;
       document.documentElement.style.setProperty('--ap-head-h', headH + 'px');
 
@@ -170,7 +186,6 @@
       var gapRem = 1.5;
       var gapPx = gapRem * parseFloat(getComputedStyle(document.documentElement).fontSize);
 
-      // 2. 强制初始 top = 录音区高度（遮罩层紧贴录音区下方）
       mask.style.top = headH + 'px';
 
       function onDown(clientY, e){
@@ -182,10 +197,7 @@
       function move(clientY, e){
         if (!drag) return;
         if (e && e.cancelable) e.preventDefault();
-        
-        // 3. 计算最大可拖动距离（背面总高 - 录音区高 - 底部间隙）
         var maxTop = Math.max(headH, back.offsetHeight - gapPx);
-        // 4. 限制拖动范围：最小为录音区高度（不能向上盖住录音区），最大为底部间隙位置
         var newTop = Math.min(Math.max(headH, top + clientY - startY), maxTop);
         mask.style.top = newTop + 'px';
       }
@@ -216,6 +228,30 @@
         document.removeEventListener('touchcancel', onUp);
       };
     })();
+
+    var mdEls = document.querySelectorAll(MD_SELECTOR);
+    var mapEls = document.querySelectorAll('.markmap');
+
+    if (mdEls.length) {
+      loadCss('github-markdown.css', 'anki-md-css')
+        .then(function() { return loadScript('markdown-it.min.js', 'anki-md-core'); })
+        .then(function() { return loadScript('markdown-it-custom.js', 'anki-md-ext'); })
+        .then(renderMarkdownElements)
+        .then(calculateStats)
+        .catch(function(e) { console.warn(e.message); calculateStats(); });
+    } else {
+      calculateStats();
+    }
+
+    if (mapEls.length) {
+      loadScript('markmap-autoloader.js?v=1.1.2custom', 'anki-markmap')
+        .then(function() {
+          if (window.ankiMarkmap && typeof window.ankiMarkmap.renderAll === 'function') {
+            window.ankiMarkmap.renderAll();
+          }
+        })
+        .catch(function(e) { console.warn(e.message); });
+    }
   }
 
   if (document.readyState !== 'loading') run();

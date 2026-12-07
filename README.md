@@ -7,7 +7,7 @@ Anki 笔记类型「问答题」的卡片模板：正面、背面、CSS，以及
 - **正面**：题干 + 吸顶录音条。支持开始/停止、暂停/继续、计时、回听、播放倍速记忆。录音转码为 WAV 后存入浏览器 IndexedDB（`anki_rec_db` → `recs` → `rec_history_all`），按 `{{正面}}` 作为卡片标识，保留最近 10 条。
 - **桌面 Anki 录音**：QtWebEngine 不响应模板的 `getUserMedia`，必须安装本项目的配套插件「问答题录音助手」。插件注入 `window.ankiMicrophone = true` 并授权本地媒体服务器的音频请求；未安装时录音按钮禁用并显示提示。
 - **AnkiDroid 录音**：原生支持，需在 AnkiDroid 设置中开启「允许模板录音」。
-- **背面**：Markdown 正文（`markdown-it` + 自定义扩展）、Markmap 思维导图、可拖拽的回忆提示遮罩、字数统计、夜间模式适配。
+- **背面**：Markdown 正文（`markdown-it` + 自定义扩展）、Markmap 思维导图、可拖拽的回忆提示遮罩、字数统计、夜间模式适配。媒体按需加载：有 Markdown 元素才加载样式与渲染脚本，有导图才加载导图脚本。
 - **样式**：统一 CSS 变量配色，白天为暖白纸感、夜间为中性炭灰；正文与背景对比度 ≥ 7:1，次要文字 ≥ 4.5:1。单双色（奇偶行斑马纹）与四档强调色都和普通底色、正文灰拉开肉眼可辨的距离，同时保持强调色之间明度接近、靠色相区分。吸顶布局、表格与列表样式、录音控件样式均随主题切换。
 
 ## 目录结构
@@ -36,6 +36,16 @@ LICENSE-CC-BY-NC-4.0.txt           CC BY-NC 4.0 全文
 | `markdown-it-custom.js` | `back.html` | Markdown 自定义扩展 |
 | `markmap-autoloader.js` | `back.html` | 思维导图自动渲染 |
 
+## 媒体按需加载
+
+背面模板不再静态引用媒体文件。卡片渲染时检测内容：
+
+- 存在 `.md` / `.markdown-body` → 加载 `github-markdown.css`、`markdown-it.min.js`、`markdown-it-custom.js`；
+- 存在 `.markmap` → 加载 `markmap-autoloader.js`；
+- 两者都不存在 → 不注入任何媒体标签。
+
+注意：Anki 的媒体同步依赖模板中的静态 `src` / `href`。动态注入后，Anki 不会把这些文件识别为模板引用；新设备首次安装仍需按下方步骤手动复制 `assets/`。已在媒体库中的文件不会被移除。导出脚本已适配，仍可从模板中提取动态引用并生成清单。
+
 ## Markdown 自定义扩展
 
 `markdown-it-custom.js` 提供四个扩展：
@@ -59,7 +69,7 @@ LICENSE-CC-BY-NC-4.0.txt           CC BY-NC 4.0 全文
 1. 在 Anki 中新建笔记类型，名称设为 `问答题`，添加两个字段：`正面`、`背面`。
 2. 新增卡片模板 `卡片 1`，把 `templates/front.html` 内容粘贴到正面模板，`templates/back.html` 内容粘贴到背面模板。
 3. 把 `templates/styling.css` 内容粘贴到笔记类型的「样式」（CSS）框。
-4. 将 `assets/` 下 4 个文件复制到 Anki 媒体目录（`collection.media`），**保持文件名不变**。
+4. 将 `assets/` 下 4 个文件复制到 Anki 媒体目录（`collection.media`），**保持文件名不变**。模板采用动态引用，Anki 不会自动同步这些文件，换设备时必须手动复制。
 5. 桌面 Anki：把 `addon/问答题录音助手` 复制到 Anki 插件目录 `addons21`，重启 Anki。AnkiDroid：开启「允许模板录音」。
 6. 首次录音时允许麦克风访问。录音数据保存在浏览器 IndexedDB，**不在 Anki 媒体库中，不随同步迁移**；换设备或清理浏览器数据前请自行备份。
 7. 播放器倍速会被记住，默认 1.5 倍；手动调整后写入 IndexedDB 的 `preferences` 键。

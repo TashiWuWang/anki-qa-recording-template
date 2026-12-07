@@ -79,14 +79,22 @@ def main():
     (template_dir / "styling.css").write_text(css, encoding="utf-8")
 
     sources = {"front.html": front, "back.html": back, "styling.css": css}
+    # 同时识别静态 src/href 与模板里的动态 loadScript/loadCss 调用。
+    media_ext = r"(?:css|js|png|jpe?g|gif|svg|webp|mp3|wav|ogg|webm|mp4)"
     pattern = re.compile(
-        r"""(?:src|href)\s*=\s*["']([^"']+?\.(?:css|js|png|jpe?g|gif|svg|webp|mp3|wav|ogg|webm|mp4)(?:\?[^"']*)?)["']|(?<![A-Za-z0-9_-])url\(\s*["']?([^)'"]+)["']?\s*\)""",
+        r"""(?:src|href)\s*=\s*["']([^"']+?\."""
+        + media_ext
+        + r"""(?:\?[^"']*)?)["']"""
+        + r"""|(?<![A-Za-z0-9_-])url\(\s*["']?([^)'"]+)["']?\s*\)"""
+        + r"""|\bload(?:Script|Css)\s*\(\s*["']([^"']+?\."""
+        + media_ext
+        + r"""(?:\?[^"']*)?)["']""",
         re.IGNORECASE,
     )
     refs = {}
     for source, text in sources.items():
         for match in pattern.finditer(text):
-            raw = match.group(1) or match.group(2)
+            raw = match.group(1) or match.group(2) or match.group(3)
             name = Path(raw.split("?")[0]).name
             refs.setdefault(name, []).append(source)
 
