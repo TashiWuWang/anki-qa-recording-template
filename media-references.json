@@ -1,0 +1,34 @@
+[
+  {
+    "filename": "github-markdown.css",
+    "referenced_in": [
+      "back.html"
+    ],
+    "size_bytes": 31068,
+    "sha256": "6112686f954db5d3806fb96116d2ab20ad3018469ab1015c587fd8efe7d25cf4"
+  },
+  {
+    "filename": "markdown-it-custom.js",
+    "referenced_in": [
+      "back.html"
+    ],
+    "size_bytes": 14284,
+    "sha256": "3b124c64cd2982f5d2ad707e64319bc3f57b890927634a3b41f82710cb634165"
+  },
+  {
+    "filename": "markdown-it.min.js",
+    "referenced_in": [
+      "back.html"
+    ],
+    "size_bytes": 100786,
+    "sha256": "391f2aa638e75e6c7859d0a5c5650ef0956722a45998f17e05b83bc655778e1e"
+  },
+  {
+    "filename": "markmap-autoloader.js",
+    "referenced_in": [
+      "back.html"
+    ],
+    "size_bytes": 585312,
+    "sha256": "742ed41634130daa647de5b9562c062ce1068ce0d8fc45c38d6e07c9057d5974"
+  }
+]

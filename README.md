@@ -1,0 +1,84 @@
+# 带录音的 Anki 问答题模板
+
+Anki 笔记类型「问答题」的卡片模板：正面、背面、CSS，以及背面模板引用的媒体文件。正面带麦克风录音，背面支持 Markdown、Markmap 与回忆遮罩。模板仅含字段占位符，不含笔记正文或个人数据。
+
+## 功能
+
+- **正面**：题干 + 吸顶录音条。支持开始/停止、暂停/继续、计时、回听、播放倍速记忆。录音转码为 WAV 后存入浏览器 IndexedDB（`anki_rec_db` → `recs` → `rec_history_all`），按 `{{正面}}` 作为卡片标识，保留最近 10 条。
+- **桌面 Anki 录音**：QtWebEngine 不响应模板的 `getUserMedia`，必须安装本项目的配套插件「问答题录音助手」。插件注入 `window.ankiMicrophone = true` 并授权本地媒体服务器的音频请求；未安装时录音按钮禁用并显示提示。
+- **AnkiDroid 录音**：原生支持，需在 AnkiDroid 设置中开启「允许模板录音」。
+- **背面**：Markdown 正文（`markdown-it` + 自定义扩展）、Markmap 思维导图、可拖拽的回忆提示遮罩、字数统计、夜间模式适配。
+- **样式**：统一 CSS 变量配色，白天为暖白纸感、夜间为中性炭灰；正文与背景对比度 ≥ 7:1，次要文字 ≥ 4.5:1，强调色靠色相区分且明度接近，背景与装饰线保持低饱和弱对比。吸顶布局、表格与列表样式、录音控件样式均随主题切换。
+
+## 目录结构
+
+```
+templates/front.html               正面模板（含录音逻辑）
+templates/back.html                背面模板（含 Markdown / Markmap / 遮罩逻辑）
+templates/styling.css              笔记类型 CSS
+assets/                            背面模板引用的媒体文件
+addon/问答题录音助手/               桌面 Anki 配套插件源码
+media-references.json              引用清单：文件名、引用位置、大小、SHA-256
+model-info.json                    模板元信息：字段与卡片名
+tools/export_from_anki.py          从 Anki 重新导出的脚本
+THIRD-PARTY-NOTICES.md             第三方组件署名与许可说明
+licenses/                          第三方许可证全文
+LICENSE-APACHE-2.0.txt             Apache License 2.0 全文
+LICENSE-CC-BY-NC-4.0.txt           CC BY-NC 4.0 全文
+```
+
+媒体引用（已随项目附带）：
+
+| 文件 | 引用位置 | 用途 |
+| --- | --- | --- |
+| `github-markdown.css` | `back.html` | Markdown 正文样式 |
+| `markdown-it.min.js` | `back.html` | Markdown 渲染 |
+| `markdown-it-custom.js` | `back.html` | Markdown 自定义扩展 |
+| `markmap-autoloader.js` | `back.html` | 思维导图自动渲染 |
+
+## 恢复 / 安装
+
+1. 在 Anki 中新建笔记类型，名称设为 `问答题`，添加两个字段：`正面`、`背面`。
+2. 新增卡片模板 `卡片 1`，把 `templates/front.html` 内容粘贴到正面模板，`templates/back.html` 内容粘贴到背面模板。
+3. 把 `templates/styling.css` 内容粘贴到笔记类型的「样式」（CSS）框。
+4. 将 `assets/` 下 4 个文件复制到 Anki 媒体目录（`collection.media`），**保持文件名不变**。
+5. 桌面 Anki：把 `addon/问答题录音助手` 复制到 Anki 插件目录 `addons21`，重启 Anki。AnkiDroid：开启「允许模板录音」。
+6. 首次录音时允许麦克风访问。录音数据保存在浏览器 IndexedDB，**不在 Anki 媒体库中，不随同步迁移**；换设备或清理浏览器数据前请自行备份。
+7. 播放器倍速会被记住，默认 1.5 倍；手动调整后写入 IndexedDB 的 `preferences` 键。
+
+## 重新导出
+
+保持 Anki 打开且 AnkiConnect 在 `127.0.0.1:8765` 监听，指定 Anki 媒体目录后运行：
+
+```bash
+python tools/export_from_anki.py --media-dir "<你的 collection.media 路径>"
+```
+
+也可设置环境变量 `ANKI_MEDIA_DIR` 代替 `--media-dir`；`--model` 可指定其他笔记类型，默认 `问答题`。脚本只读取模板、样式和指定媒体目录中的引用文件，不读取笔记内容、不统计笔记数量、不写入本地路径。
+
+## 引用的开源项目
+
+随项目分发（`assets/`）：
+
+| 项目 | 版本 | 许可 | 上游 |
+| --- | --- | --- | --- |
+| `github-markdown-css` | 5.9.0 | MIT | https://github.com/sindresorhus/github-markdown-css |
+| `markdown-it` | 15.0.3 | MIT | https://github.com/markdown-it/markdown-it |
+| `markmap-autoloader.js`（打包产物） | 基于 Markmap 1.1.2 | MIT / ISC | https://github.com/markmap/markmap |
+
+`markmap-autoloader.js` 是把 `@markmap/parse`、`@markmap/view`、`@markmap/render`、`@markmap/core` 及其依赖打包成的单个传统脚本，随项目分发，**运行时不再依赖 jsDelivr**。Anki 的 WebView 不执行 ES module 脚本，因此没有直接使用官方 `@markmap/autoloader` 模块。打包入口见 `tools/markmap-loader-entry.js`。
+
+说明：Markmap 1.x 属于破坏性升级，包改为 `@markmap/*`，且原始 HTML 会被丢弃、段落/表格/代码块改作备注。本模板的 `.markmap` 块本来就是纯 Markdown 文本，因此可直接迁移；代价是节点由官方自动加载器的 Shadow DOM 改为浅层 SVG，以便继续按项目配色控制文字与强调色。白天/夜间通过读取正文颜色自动切换主题令牌，强调色与项目正文配色一致。
+
+完整署名、版权信息与许可证全文见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) 与 `licenses/`。
+
+## 许可
+
+本项目采用**双重许可，二者同时适用**：
+
+- **源码、导出脚本、配套插件**：[Apache License 2.0](LICENSE-APACHE-2.0.txt)。
+- **模板内容、CSS、媒体资产**：[CC BY-NC 4.0 署名-非商业性使用 4.0 国际](LICENSE-CC-BY-NC-4.0.txt)。
+
+即：允许署名前提下自由使用、修改、分享，但**不得用于任何商业目的**。商业使用需另行取得作者授权。
+
+随附及运行时加载的第三方开源组件，其署名、版权与许可见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)，许可证全文在 `licenses/`。第三方组件按其各自许可使用，不受上述非商用条款限制。

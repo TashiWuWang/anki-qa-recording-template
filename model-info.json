@@ -1,0 +1,15 @@
+{
+  "model_name": "问答题",
+  "card_name": "卡片 1",
+  "fields": [
+    "正面",
+    "背面"
+  ],
+  "templates": {
+    "front": "templates/front.html",
+    "back": "templates/back.html",
+    "css": "templates/styling.css"
+  },
+  "media_manifest": "media-references.json",
+  "source": "AnkiConnect / modelTemplates + modelStyling"
+}
