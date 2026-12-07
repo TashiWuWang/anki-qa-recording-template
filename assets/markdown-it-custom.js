@@ -146,37 +146,105 @@
           return { text: s, class: cls.join(' '), id: id };
         }
 
-        // 先从分隔行解析列对齐（:--- 左 / ---: 右 / :---: 居中）
+        // 只在第二行识别标准分隔行；其余行一律是数据，避免误删含 "-" 的内容行。
         var aligns = [];
-        token.content.split('\n').some(function (line) {
+        var bodyLines = token.content.split('\n').filter(function (line, idx) {
           var s = line.trim();
-          if (!/^\|?[\s:|-]+\|?\s*$/.test(s) || !/-+/.test(s)) return false;
-          aligns = s.split('|').slice(1, -1).map(function (c) {
+          if (idx !== 1) return true;
+          if (!/^\|?[\s:|-]+\|?$/.test(s) || !/-+/.test(s)) return true;
+          aligns = s.replace(/^\|/, '').replace(/\|$/, '').split('|').map(function (c) {
             c = c.trim();
             if (/^:.*:$/.test(c)) return 'center';
             if (/:$/.test(c)) return 'right';
             if (/^:/.test(c)) return 'left';
             return '';
           });
-          return true;
+          return false;
         });
         function alignStyle(i) {
           return aligns[i] ? ' style="text-align:' + aligns[i] + '"' : '';
         }
 
-        var rows = token.content.split('\n').filter(function (line) {
-          return !/^\|?\s*:?-+:?\s*\|/.test(line);
-        }).map(function (line) {
-          return line.split('|').slice(1, -1).map(function (c) { return c.trim(); });
-        });
-
+        // 行首/行尾的 | 可省略；统一补齐到最大列数，避免后续单元格越界。
+        function splitRow(line) {
+          var s = line.trim();
+          if (s.charAt(0) === '|') s = s.slice(1);
+          if (s.charAt(s.length - 1) === '|') s = s.slice(0, -1);
+          return s.split('|').map(function (c) { return c.trim(); });
+        }
+        var rows = bodyLines.map(splitRow);
         if (!rows.length) return '';
-        var cols = rows[0].length;
+        var cols = 0;
+        rows.forEach(function (r) { if (r.length > cols) cols = r.length; });
         rows.forEach(function (r) { while (r.length < cols) r.push(''); });
 
-        var merged = [];
-        for (var i = 0; i < rows.length; i++) {
-          merged.push(new Array(cols).fill(false));
+        /* 方向合并语法（箭头格自身文字与样式忽略）：
+         *   > 写在右侧格：该格并入左侧格，左侧格向右扩展
+         *   < 写在左侧格：该格并入右侧格，右侧格向左扩展
+         * 连续箭头可一次跨多列，例如 A|>|> 得到 colspan=3，<|<|A 同理。 */
+        function parseCell(raw) {
+          var st = extractCellStyle(raw);
+          var text = st.text.trim();
+          var arrow = '';
+          if (text === '>' || text === '<') {
+            arrow = text;
+            text = '';
+          }
+          return { text: text, arrow: arrow, cls: st.class, id: st.id, colspan: 1, rowspan: 1 };
+        }
+        var table = rows.map(function (row) { return row.map(parseCell); });
+
+        // 显式方向合并：先让箭头格找到最近的普通格作为吞并目标。
+        for (var ri = 0; ri < table.length; ri++) {
+          var targets = table[ri].map(function () { return []; });
+          for (var ci = 0; ci < cols; ci++) {
+            var cell = table[ri][ci];
+            if (!cell.arrow) continue;
+            var t = cell.arrow === '>' ? ci - 1 : ci + 1;
+            if (cell.arrow === '>') {
+              while (t >= 0 && table[ri][t].arrow) t--;
+            } else {
+              while (t < cols && table[ri][t].arrow) t++;
+            }
+            if (t >= 0 && t < cols && !table[ri][t].arrow) targets[t].push(ci);
+          }
+          for (var ci2 = 0; ci2 < cols; ci2++) {
+            var host = table[ri][ci2];
+            host.colspan += targets[ci2].length;
+            targets[ci2].forEach(function (k) { table[ri][k].consumed = true; });
+          }
+        }
+
+        // 自动合并：第一列同文本向下，其余列同文本向右；空格与箭头格不参与。
+        for (var ar = 1; ar < table.length; ar++) {
+          for (var ac = 0; ac < cols; ac++) {
+            var a = table[ar][ac];
+            if (a.consumed || !a.text) continue;
+            if (ac === 0) {
+              while (ar + a.rowspan < table.length) {
+                var d = table[ar + a.rowspan][ac];
+                if (d.consumed || d.text !== a.text) break;
+                d.consumed = true;
+                a.rowspan++;
+              }
+            } else {
+              while (ac + a.colspan < cols) {
+                var rt = table[ar][ac + a.colspan];
+                if (rt.consumed || rt.text !== a.text) break;
+                rt.consumed = true;
+                a.colspan++;
+              }
+            }
+          }
+        }
+
+        function cellAttrs(cell, i, tag) {
+          var a = alignStyle(i);
+          if (cell.colspan > 1) a += ' colspan="' + cell.colspan + '"';
+          if (cell.rowspan > 1) a += ' rowspan="' + cell.rowspan + '"';
+          if (cell.cls) a += ' class="' + cell.cls + '"';
+          if (cell.id) a += ' id="' + cell.id + '"';
+          return '<' + tag + a + '>';
         }
 
         var html = [];
@@ -186,47 +254,19 @@
         }
         html.push('<table' + tableAttr + '>');
         html.push('<thead><tr>');
-        for (var c = 0; c < cols; c++) {
-          var thStyle = extractCellStyle(rows[0][c]);
-          var thAttr = alignStyle(c);
-          if (thStyle.class) thAttr += ' class="' + thStyle.class + '"';
-          if (thStyle.id) thAttr += ' id="' + thStyle.id + '"';
-          html.push('<th' + thAttr + '>' + renderCell(thStyle.text) + '</th>');
+        for (var hc = 0; hc < cols; hc++) {
+          var h = table[0][hc];
+          if (h.consumed) continue;
+          html.push(cellAttrs(h, hc, 'th') + renderCell(h.text) + '</th>');
         }
         html.push('</tr></thead>');
         html.push('<tbody>');
-        for (var r = 1; r < rows.length; r++) {
+        for (var br = 1; br < table.length; br++) {
           html.push('<tr>');
-          for (var c2 = 0; c2 < cols; c2++) {
-            if (merged[r][c2]) continue;
-            var cellStyle = extractCellStyle(rows[r][c2]);
-            var cellText = cellStyle.text;
-            var rowspan = 1, colspan = 1;
-            if (cellText !== '') {
-              if (c2 === 0) {
-                while (r + rowspan < rows.length && !merged[r + rowspan][c2]) {
-                  var d = extractCellStyle(rows[r + rowspan][c2]).text;
-                  if (d !== cellText && d !== '') break;
-                  merged[r + rowspan][c2] = true;
-                  rowspan++;
-                }
-              } else {
-                while (c2 + colspan < cols && !merged[r][c2 + colspan]) {
-                  var rt = extractCellStyle(rows[r][c2 + colspan]).text;
-                  if (rt !== cellText && rt !== '') break;
-                  merged[r][c2 + colspan] = true;
-                  colspan++;
-                }
-              }
-              var attrs = alignStyle(c2);
-              if (colspan > 1) attrs += ' colspan="' + colspan + '"';
-              if (rowspan > 1) attrs += ' rowspan="' + rowspan + '"';
-              if (cellStyle.class) attrs += ' class="' + cellStyle.class + '"';
-              if (cellStyle.id) attrs += ' id="' + cellStyle.id + '"';
-              html.push('<td' + attrs + '>' + renderCell(cellText) + '</td>');
-            } else {
-              html.push('<td' + alignStyle(c2) + '></td>');
-            }
+          for (var bc = 0; bc < cols; bc++) {
+            var b = table[br][bc];
+            if (b.consumed) continue;
+            html.push(cellAttrs(b, bc, 'td') + renderCell(b.text) + '</td>');
           }
           html.push('</tr>');
         }

@@ -17,24 +17,24 @@
   --deco: rgba(48, 46, 40, 0.16);
   --code-fg: #77521e;
   --quote-fg: #55524a;
-  --link: #2b5f8a;
-  --zd-line: rgba(43, 95, 138, 0.36);
-  --fz-line: rgba(134, 96, 17, 0.36);
-  --cw-line: rgba(163, 49, 43, 0.38);
-  /* 四档强调色：明度接近，色相区分，均低于正文显著性 */
-  --red: #a3312b;
-  --yellow: #866011;
-  --green: #2f6b4f;
-  --blue: #2b5f8a;
+  --link: #1a5d95;
+  --zd-line: rgba(26, 93, 149, 0.62);
+  --fz-line: rgba(138, 95, 0, 0.62);
+  --cw-line: rgba(176, 46, 38, 0.62);
+  /* 四档强调色：明度接近、色相饱和，和正文灰与常规底色拉开可辨距离 */
+  --red: #b02e26;
+  --yellow: #8a5f00;
+  --green: #1f6b45;
+  --blue: #1a5d95;
   --on-red: #ffffff;
   --on-yellow: #ffffff;
   --on-green: #ffffff;
   --on-blue: #ffffff;
-  --rec: #a3312b;
+  --rec: #b02e26;
   --on-rec: #ffffff;
   --img-opacity: 0.92;
-  /* 斑马纹只做微弱行分隔，不与文字竞争 */
-  --zebra-odd: #f1efe9;
+  /* 单双色：奇偶行底色差约 8% 明度，肉眼可分但仍弱于文字 */
+  --zebra-odd: #dedacf;
   --zebra-even: #fbfaf7;
   color-scheme: light;
 }
@@ -53,23 +53,24 @@
   --deco: rgba(214, 211, 204, 0.18);
   --code-fg: #d3b279;
   --quote-fg: #aaa79f;
-  --link: #78b3dc;
-  --zd-line: rgba(106, 169, 214, 0.36);
-  --fz-line: rgba(194, 160, 78, 0.36);
-  --cw-line: rgba(217, 107, 97, 0.38);
-  /* 夜间强调色：同一中高明度带，靠色相区分，暗底上均达 AA 以上 */
-  --red: #d96b61;
-  --yellow: #c2a04e;
-  --green: #5fad84;
-  --blue: #68a4cf;
+  --link: #6aabda;
+  --zd-line: rgba(106, 171, 218, 0.62);
+  --fz-line: rgba(207, 169, 74, 0.62);
+  --cw-line: rgba(228, 105, 95, 0.62);
+  /* 夜间强调色：同一中高明度带、色相饱和，在暗底上明显区别于正文灰 */
+  --red: #e4695f;
+  --yellow: #cfa94a;
+  --green: #58b587;
+  --blue: #6aabda;
   --on-red: #111417;
   --on-yellow: #111417;
   --on-green: #111417;
   --on-blue: #111417;
-  --rec: #d96b61;
+  --rec: #e4695f;
   --on-rec: #111417;
   --img-opacity: 0.78;
-  --zebra-odd: #1c2126;
+  /* 夜间单双色：奇偶行差约 8% 明度，暗底上不刺眼但可辨 */
+  --zebra-odd: #353f49;
   --zebra-even: #181c20;
   color-scheme: dark;
   color: var(--text);
@@ -358,7 +359,7 @@ hr,
   background: transparent !important;
 }
 
-/* 斑马纹：单双行靠明度微差区分，护眼且可辨 */
+/* 单双色：奇偶行明度差足够肉眼分辨，仍弱于文字 */
 .markdown-body li:nth-child(odd) {
   background: var(--zebra-odd) !important;
 }
@@ -372,20 +373,20 @@ hr,
 .markdown-body li.fz::marker { color: var(--yellow); }
 .markdown-body li.cw::marker { color: var(--red); }
 
-/* 单双色双通道：斑马纹 + 左侧色条；装饰线弱于文字，仅作语义提示 */
+/* 单双色双通道：斑马纹 + 左侧实色条；装饰线弱于文字，但与常规底色可辨 */
 .markdown-body li.zd {
   border-left: 2px dotted var(--zd-line);
-  box-shadow: inset 3px 0 0 var(--blue);
+  box-shadow: inset 4px 0 0 var(--blue);
   text-decoration-color: var(--zd-line);
 }
 .markdown-body li.fz {
   border-left: 2px dotted var(--fz-line);
-  box-shadow: inset 3px 0 0 var(--yellow);
+  box-shadow: inset 4px 0 0 var(--yellow);
   text-decoration-color: var(--fz-line);
 }
 .markdown-body li.cw {
   border-left: 2px dotted var(--cw-line);
-  box-shadow: inset 3px 0 0 var(--red);
+  box-shadow: inset 4px 0 0 var(--red);
   text-decoration-color: var(--cw-line);
 }
 
