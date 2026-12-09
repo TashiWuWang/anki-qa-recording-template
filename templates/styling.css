@@ -276,7 +276,7 @@ hr,
   padding: 0 !important;
   color: var(--text) !important;
   background: var(--surface) !important;
-  margin: 0.5rem 0 !important;
+  margin: 0.25rem 0 !important;
 }
 
 .markdown-body p {
@@ -400,7 +400,7 @@ hr,
 .markdown-body table {
   width: 100%;
   max-width: 100%;
-  margin: 0.5rem 0 !important;
+  margin: 0.25rem 0 !important;
   border-collapse: collapse !important;
   border-spacing: 0 !important;
   table-layout: auto;
@@ -449,7 +449,7 @@ hr,
 
 .markdown-body table td {
   color: var(--text) !important;
-  padding: 0.25rem !important;
+  padding: 0.1rem !important;
   max-width: 100%;
   word-break: keep-all;
   overflow-wrap: anywhere;
@@ -542,6 +542,12 @@ markmap-view,
   background: var(--ap-rec);
   color: var(--ap-on);
   border-color: var(--ap-rec);
+}
+
+/* 取消按钮：描边红与录音态的填充红区分，录制中一眼可辨 */
+.ap-btn.ap-cancel:not(:disabled) {
+  color: var(--red);
+  border-color: var(--red);
 }
 
 .ap-state {

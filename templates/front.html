@@ -6,6 +6,7 @@
     <div class="ap-row">
       <button id="apRec" class="ap-btn ap-rec">🎤 录音</button>
       <button id="apPause" class="ap-btn" disabled>⏸ 暂停</button>
+      <button id="apCancel" class="ap-btn ap-cancel" disabled>✖ 取消</button>
       <span id="apState" class="ap-state">待命</span>
       <span id="apTime" class="ap-time">00:00:00</span>
     </div>
@@ -51,6 +52,7 @@ var userJs1 = toggleBackDisplay;
   var audio = document.getElementById('apAudio');
   var bRec = document.getElementById('apRec');
   var bPause = document.getElementById('apPause');
+  var bCancel = document.getElementById('apCancel');
   var stLabel = document.getElementById('apState');
   var tTime = document.getElementById('apTime');
   var tip = document.getElementById('apTip');
@@ -97,18 +99,32 @@ var userJs1 = toggleBackDisplay;
     return pad(Math.floor(s/3600)) + ':' + pad(Math.floor((s%3600)/60)) + ':' + pad(s%60);
   }
 
-  function stopActive(){
-    var a = AP.active;
-    if (!a) return;
-    AP.active = null;
-    clearInterval(a.timer);
-    try { if (a.paused && a.rec.state === 'paused') a.rec.resume(); } catch(e){}
-    try { if (a.rec.state !== 'inactive') a.rec.stop(); } catch(e){}
+  function resetRecControls(state){
     bRec.textContent = '🎤 录音';
     bRec.classList.remove('recording');
     bPause.disabled = true; bPause.textContent = '⏸ 暂停';
-    stLabel.textContent = '待命';
+    if (bCancel) bCancel.disabled = true;
+    stLabel.textContent = state || '待命';
     tTime.textContent = '00:00:00';
+  }
+
+  // discard=true 时只丢弃本次录音，不写 IndexedDB、不进历史。
+  function stopActive(discard){
+    var a = AP.active;
+    if (!a) return;
+    AP.active = null;
+    a.discarded = !!discard;
+    clearInterval(a.timer);
+    try { if (a.paused && a.rec.state === 'paused') a.rec.resume(); } catch(e){}
+    try { if (a.rec.state !== 'inactive') a.rec.stop(); } catch(e){}
+    resetRecControls(discard ? '已取消' : '待命');
+  }
+
+  // 授权挂起时取消：作废序号，迟到的流会被原回调丢弃。
+  function cancelPendingAuth(){
+    if (!AP.pendingSeq) return false;
+    AP.pendingSeq = 0;
+    return true;
   }
 
   // -------- IndexedDB 通用操作 --------
@@ -302,14 +318,14 @@ var userJs1 = toggleBackDisplay;
     var seq = mySeq;
     AP.pendingSeq = seq;
     bRec.textContent = '⏳ 授权';
+    if (bCancel) bCancel.disabled = false;
     stLabel.textContent = '授权';
     // Anki 的权限请求可能静默挂起；超时必须解锁按钮，否则永远点不动。
     var timer = setTimeout(function(){
       if (AP.pendingSeq === seq) {
         AP.pendingSeq = 0;
-        bRec.textContent = '🎤 录音';
-        stLabel.textContent = '超时';
-        setTimeout(function(){ stLabel.textContent = '待命'; }, 2500);
+        resetRecControls('超时');
+        setTimeout(function(){ if (!AP.active && !AP.pendingSeq) stLabel.textContent = '待命'; }, 2500);
       }
     }, 10000);
     navigator.mediaDevices.getUserMedia({audio: true}).then(function(s){
@@ -328,11 +344,14 @@ var userJs1 = toggleBackDisplay;
         clearInterval(a.timer);
         s.getTracks().forEach(function(t){ t.stop(); });
         if (AP.active === a) AP.active = null;
+        // 取消的录音直接丢弃：不生成 blob、不写 IndexedDB。
+        if (a.discarded) { a.chunks = []; return; }
         var blob = new Blob(a.chunks, {type: a.chunks[0] ? a.chunks[0].type : 'audio/webm'});
         finalizeAndSave(blob);
         bRec.textContent = '🎤 录音';
         bRec.classList.remove('recording');
         bPause.disabled = true; bPause.textContent = '⏸ 暂停';
+        if (bCancel) bCancel.disabled = true;
         stLabel.textContent = '处理';
         tTime.textContent = '00:00:00';
       };
@@ -342,6 +361,7 @@ var userJs1 = toggleBackDisplay;
       bRec.textContent = '⏹ 停止';
       bRec.classList.add('recording');
       bPause.disabled = false; bPause.textContent = '⏸ 暂停';
+      if (bCancel) bCancel.disabled = false;
       stLabel.textContent = '录制';
       tTime.textContent = '00:00:00';
     }).catch(function(err){
@@ -349,9 +369,10 @@ var userJs1 = toggleBackDisplay;
       if (AP.pendingSeq !== seq) return;
       AP.pendingSeq = 0;
       bRec.textContent = '🎤 录音';
+      if (bCancel) bCancel.disabled = true;
       var name = err && err.name;
       stLabel.textContent = name === 'NotAllowedError' ? '无权限' : (name === 'NotFoundError' ? '无麦' : '错误');
-      setTimeout(function(){ stLabel.textContent = '待命'; }, 2500);
+      setTimeout(function(){ if (!AP.active && !AP.pendingSeq) stLabel.textContent = '待命'; }, 2500);
     });
   };
 
@@ -370,10 +391,21 @@ var userJs1 = toggleBackDisplay;
     }
   };
 
+  if (bCancel) {
+    bCancel.onclick = function(e){
+      e.stopPropagation();
+      if (desktopBlocked) return;
+      // 录制中：丢弃当前 MediaRecorder 的数据；授权中：作废请求序号。
+      if (AP.active) { stopActive(true); return; }
+      if (cancelPendingAuth()) { resetRecControls('已取消'); }
+    };
+  }
+
   var prevCleanup = window.cleanup;
   window.cleanup = function(){
     if (typeof prevCleanup === 'function') { try { prevCleanup(); } catch(e){} }
     if (AP.active) stopActive();
+    cancelPendingAuth();
   };
 })();
 </script>
