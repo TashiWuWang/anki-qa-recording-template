@@ -4,8 +4,8 @@
   <div class="front" id="apFront">{{正面}}</div>
   <div id="tmpRecBar" class="ap">
     <div class="ap-row">
-      <button id="apRec" class="ap-btn ap-rec">🎤 录音</button>
       <button id="apPause" class="ap-btn" disabled>⏸ 暂停</button>
+<button id="apRec" class="ap-btn ap-rec">🎤 录音</button>
       <button id="apCancel" class="ap-btn ap-cancel" disabled>✖ 取消</button>
       <span id="apState" class="ap-state">待命</span>
       <span id="apTime" class="ap-time">00:00:00</span>
@@ -397,7 +397,7 @@ var userJs1 = toggleBackDisplay;
       if (desktopBlocked) return;
       // 录制中：丢弃当前 MediaRecorder 的数据；授权中：作废请求序号。
       if (AP.active) { stopActive(true); return; }
-      if (cancelPendingAuth()) { resetRecControls('已取消'); }
+      if (cancelPendingAuth()) { resetRecControls('取消'); }
     };
   }
 
