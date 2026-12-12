@@ -1,0 +1,260 @@
+{{FrontSide}}
+
+<div class='back'>
+{{背面}}
+
+<div id="dragMask" class="drag-mask">
+<pre class='btm'>
+<span class='btm'>先回忆几遍，确定能完整回忆后再点按钮！</span>
+<span>按钮	  答案对错，回忆状态</span>
+<i class='red'>重来	✘ 未答对，一片空白，回忆不全！😫</i>
+<i class='yellow'>困难	✔ 已答对，心存疑虑，耗时较长！😖</i>
+<i class='green'>良好	✔ 已答对，略加思索，顺利忆起！😊</i>
+<i class='blue'>简单	✔ 已答对，不假思索，毫不费力！😄</i>
+</pre>
+<hr>
+<div id='stat' class='btm'>
+</div>
+<span class='btm'>👆 困难/良好/简单，都需要能够回忆完整的核心知识点！</span>
+<hr>
+</div>
+</div>
+
+<script>
+// markmap 预处理：沿用 0.18 的纯文本 Markdown 块，补齐 1.x 所需的主题属性
+(function() {
+  function isNight() {
+    // 沿祖先链找 night_mode，避免依赖该类挂在 body 还是 html。
+    var el = document.querySelector('.markmap') || document.querySelector('markmap-view') || document.body;
+    while (el) {
+      if (el.classList && el.classList.contains('night_mode')) return true;
+      el = el.parentElement || (el.parentNode && el.parentNode.nodeType === 1 ? el.parentNode : null);
+    }
+    return false;
+  }
+  function applyScheme(el) {
+    var scheme = isNight() ? 'dark' : 'light';
+    el.setAttribute('data-color-scheme', scheme);
+    if (el.tagName && el.tagName.toLowerCase() === 'markmap-view') {
+      el.setAttribute('color-scheme', scheme);
+    }
+  }
+  document.querySelectorAll('.markmap').forEach(function(el) {
+    if (el.dataset.mmNorm !== '1') {
+      el.dataset.mmNorm = '1';
+      var tmp = document.createElement('div');
+      tmp.innerHTML = el.innerHTML
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<\/(p|div|li|tr|h[1-6]|blockquote|pre)>/gi, '\n')
+        .replace(/<(p|div|li|tr|h[1-6]|blockquote|pre)[^>]*>/gi, '');
+      el.textContent = (tmp.textContent || '')
+        .replace(/\u00a0/g, ' ')
+        .replace(/\u3000/g, ' ');
+      el.style.whiteSpace = 'pre-wrap';
+      el.setAttribute('data-theme', 'classic');
+    }
+    applyScheme(el);
+  });
+
+  // Anki 切换昼夜主题时，同步更新已渲染的 markmap-view；没有导图就不挂监听。
+  if (window.MutationObserver && document.querySelector('.markmap')) {
+    var observer = new MutationObserver(function() {
+      document.querySelectorAll('markmap-view, .markmap').forEach(applyScheme);
+    });
+    if (document.documentElement) {
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    }
+    if (document.body) {
+      observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    }
+  }
+})();
+</script>
+
+<script>
+(function() {
+  function run() {
+    var MD_SELECTOR = '.md, .markdown-body';
+
+    // 按需加载媒体：只有内容含对应元素时才注入标签。
+    // 用 data 标记而不是 window 全局判断，兼容 Anki 复用 webview 与重建文档两种情况。
+    function loadScript(src, flag) {
+      if (document.querySelector('script[data-' + flag + ']')) return Promise.resolve();
+      return new Promise(function(resolve, reject) {
+        var s = document.createElement('script');
+        s.src = src;
+        s.setAttribute('data-' + flag, '1');
+        s.onload = resolve;
+        s.onerror = function() { reject(new Error('媒体加载失败：' + src)); };
+        document.head.appendChild(s);
+      });
+    }
+    function loadCss(href, flag) {
+      if (document.querySelector('link[data-' + flag + ']')) return Promise.resolve();
+      return new Promise(function(resolve, reject) {
+        var l = document.createElement('link');
+        l.rel = 'stylesheet';
+        l.href = href;
+        l.setAttribute('data-' + flag, '1');
+        l.onload = resolve;
+        l.onerror = function() { reject(new Error('样式加载失败：' + href)); };
+        document.head.appendChild(l);
+      });
+    }
+
+    function renderMarkdownElements() {
+      if (typeof window.markdownit === 'undefined') {
+        console.warn('markdown-it 未加载');
+        return;
+      }
+      var plugin = window.markdownitCustomExtension;
+      var md = window.markdownit({ html: true, breaks: true, linkify: true, typographer: false });
+      if (plugin) { md.use(plugin); } else { console.warn('markdown-it-custom-extension 未加载'); }
+      function getMdSource(el) {
+        var html = el.innerHTML;
+        html = html.replace(/<(div|p|li|tr|h[1-6]|blockquote)[^>]*>/gi, '\n');
+        html = html.replace(/<\/(div|p|li|tr|h[1-6]|blockquote)>/gi, '\n');
+        html = html.replace(/<br\s*\/?>/gi, '\n');
+        var entities = {'&gt;':'>', '&lt;':'<', '&amp;':'&', '&quot;':'"', '&#39;':"'", '&nbsp;':' '};
+        html = html.replace(/&(?:gt|lt|amp|quot|#39|nbsp);/gi, function(m) { return entities[m.toLowerCase()]; });
+        html = html.replace(/(^|\n)[ \t]+([#>\-\*])/g, '$1$2');
+        html = html.replace(/(^|\n)([ \t]*\|[^\n]*(?:\n[ \t]*\|[^\n]*)+)/g, '\n\n$2\n\n');
+        html = html.replace(/\n{3,}/g, '\n\n');
+        return html;
+      }
+      var els = Array.prototype.slice.call(document.querySelectorAll(MD_SELECTOR));
+      els.forEach(function(el) {
+        if (el.classList.contains('markmap')) return;
+        el.innerHTML = md.render(getMdSource(el));
+      });
+    }
+
+    function calculateStats() {
+      function countChineseAndWords(text) {
+        var cleaned = text.replace(/【.*?】/g, '');
+        var bmp = (cleaned.match(/[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/g) || []).length;
+        var ext = (cleaned.match(/[\u{20000}-\u{2ebef}]/gu) || []).length;
+        var englishWords = cleaned.match(/[a-zA-Z]{2,}/g) || [];
+        var numberSequences = cleaned.match(/\d+(?:\.\d+)?/g) || [];
+        return bmp + ext + englishWords.length + numberSequences.length;
+      }
+      function countUnits(el) {
+        var cloneEl = el.cloneNode(true);
+        cloneEl.querySelectorAll('sub').forEach(function(sub) { sub.remove(); });
+        return countChineseAndWords(cloneEl.textContent || '');
+      }
+      var back = document.querySelector('.back');
+      if (!back) return;
+      var clone = back.cloneNode(true);
+      clone.querySelectorAll('#dragMask, #tmpRecBar, code, .markmap, .markmap-svg, .anki-comment').forEach(function(el) { el.remove(); });
+
+      function sumMd() {
+        var total = 0;
+        Array.prototype.forEach.call(clone.querySelectorAll(MD_SELECTOR), function(el) {
+          if (el.parentElement && el.parentElement.closest(MD_SELECTOR)) return;
+          var part = el.cloneNode(true);
+          part.querySelectorAll('.zd, .fz').forEach(function(x) { x.remove(); });
+          total += countUnits(part);
+        });
+        return total;
+      }
+      function sum(sel) {
+        var total = 0;
+        clone.querySelectorAll(sel).forEach(function(el) { total += countUnits(el); });
+        return total;
+      }
+      var frontEl = document.getElementById('apFront') || document.querySelector('.front');
+      var frontUnits = frontEl ? countUnits(frontEl) : 0;
+      var stat = document.getElementById('stat');
+      if (stat) {
+        stat.style.whiteSpace = 'normal';
+        stat.innerHTML = '📊 正面：' + frontUnits + '字｜md：' + sumMd() + '字｜zd：' + sum('.zd') + '字｜fz：' + sum('.fz') + '字';
+      }
+    }
+
+    // 拖拽遮罩（不依赖媒体资源）
+    (function() {
+      var head = document.getElementById('apHead');
+      var mask = document.getElementById('dragMask');
+      var back = document.querySelector('.back');
+      if (!mask || !back) return;
+
+      var headH = head ? head.offsetHeight : 0;
+      document.documentElement.style.setProperty('--ap-head-h', headH + 'px');
+
+      var drag = false, startY = 0, top = 0;
+      var gapRem = 1.5;
+      var gapPx = gapRem * parseFloat(getComputedStyle(document.documentElement).fontSize);
+
+      mask.style.top = headH + 'px';
+
+      function onDown(clientY, e){
+        drag = true;
+        startY = clientY;
+        top = parseInt(mask.style.top) || 0;
+        if (e && e.cancelable) e.preventDefault();
+      }
+      function move(clientY, e){
+        if (!drag) return;
+        if (e && e.cancelable) e.preventDefault();
+        var maxTop = Math.max(headH, back.offsetHeight - gapPx);
+        var newTop = Math.min(Math.max(headH, top + clientY - startY), maxTop);
+        mask.style.top = newTop + 'px';
+      }
+      function onUp(){ drag = false; }
+
+      mask.addEventListener('mousedown', function(e){ onDown(e.clientY, e); });
+      mask.addEventListener('touchstart', function(e){
+        if (e.touches.length === 1) onDown(e.touches[0].clientY, e);
+      }, {passive:false});
+
+      var onMouseMove = function(e){ move(e.clientY, e); };
+      var onTouchMove = function(e){
+        if (e.touches.length === 1) move(e.touches[0].clientY, e);
+      };
+      document.addEventListener('mousemove', onMouseMove);
+      document.addEventListener('touchmove', onTouchMove, {passive:false});
+      document.addEventListener('mouseup', onUp);
+      document.addEventListener('touchend', onUp);
+      document.addEventListener('touchcancel', onUp);
+
+      var prevCleanup = window.cleanup;
+      window.cleanup = function(){
+        if (typeof prevCleanup === 'function') { try { prevCleanup(); } catch(e){} }
+        document.removeEventListener('mousemove', onMouseMove);
+        document.removeEventListener('touchmove', onTouchMove);
+        document.removeEventListener('mouseup', onUp);
+        document.removeEventListener('touchend', onUp);
+        document.removeEventListener('touchcancel', onUp);
+      };
+    })();
+
+    var mdEls = document.querySelectorAll(MD_SELECTOR);
+    var mapEls = document.querySelectorAll('.markmap');
+
+    if (mdEls.length) {
+      loadCss('github-markdown.css', 'anki-md-css')
+        .then(function() { return loadScript('markdown-it.min.js', 'anki-md-core'); })
+        .then(function() { return loadScript('markdown-it-custom.js', 'anki-md-ext'); })
+        .then(renderMarkdownElements)
+        .then(calculateStats)
+        .catch(function(e) { console.warn(e.message); calculateStats(); });
+    } else {
+      calculateStats();
+    }
+
+    if (mapEls.length) {
+      loadScript('markmap-autoloader.js?v=1.1.2custom', 'anki-markmap')
+        .then(function() {
+          if (window.ankiMarkmap && typeof window.ankiMarkmap.renderAll === 'function') {
+            window.ankiMarkmap.renderAll();
+          }
+        })
+        .catch(function(e) { console.warn(e.message); });
+    }
+  }
+
+  if (document.readyState !== 'loading') run();
+  else document.addEventListener('DOMContentLoaded', run);
+})();
+</script>

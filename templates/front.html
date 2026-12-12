@@ -1,0 +1,411 @@
+<meta charset="UTF-8">
+
+<div class="ap-head" id="apHead">
+  <div class="front" id="apFront">{{正面}}</div>
+  <div id="tmpRecBar" class="ap">
+    <div class="ap-row">
+      <button id="apPause" class="ap-btn" disabled>⏸ 暂停</button>
+<button id="apRec" class="ap-btn ap-rec">🎤 录音</button>
+      <button id="apCancel" class="ap-btn ap-cancel" disabled>✖ 取消</button>
+      <span id="apState" class="ap-state">待命</span>
+      <span id="apTime" class="ap-time">00:00:00</span>
+    </div>
+    <div id="apTip" class="ap-tip"></div>
+    <audio id="apAudio" class="ap-native" controls preload="auto"></audio>
+  </div>
+</div>
+
+<script>
+function toggleBackDisplay() {
+  var el = document.querySelector('.drag-mask');
+  if (!el) return;
+  var hidden = (window.getComputedStyle(el).display === 'none');
+  el.style.display = hidden ? 'block' : 'none';
+}
+var userJs1 = toggleBackDisplay;
+</script>
+
+<script>
+(function(){
+  function measure(){
+    var h = document.getElementById('apHead');
+    if (h) document.documentElement.style.setProperty('--ap-head-h', h.offsetHeight + 'px');
+  }
+  measure();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
+  window.addEventListener('resize', measure);
+  setTimeout(measure, 150);
+
+  window.cleanup = function(){ window.removeEventListener('resize', measure); };
+})();
+</script>
+
+<script>
+(function(){
+  var AP = window.__apState || (window.__apState = {});
+  var frontEl = document.getElementById('apFront');
+  var CARD_ID = frontEl ? frontEl.textContent : '';
+  var MAX_HISTORY = 10;
+  var STORE_KEY = 'rec_history_all';
+  var PREF_KEY = 'preferences';
+
+  var audio = document.getElementById('apAudio');
+  var bRec = document.getElementById('apRec');
+  var bPause = document.getElementById('apPause');
+  var bCancel = document.getElementById('apCancel');
+  var stLabel = document.getElementById('apState');
+  var tTime = document.getElementById('apTime');
+  var tip = document.getElementById('apTip');
+  if (!audio || !bRec) return;
+
+  // 桌面 Anki 的 QtWebEngine 永不响应模板的 getUserMedia，
+  // 请求会永久挂起。配套插件「问答题录音助手」会提供 window.ankiMicrophone=true。
+  // AnkiDroid 原生支持（需开启「允许模板录音」）。
+  var ua = navigator.userAgent || '';
+  var isDroid = /AnkiDroid/i.test(ua);
+  var isDesktopAnki = !isDroid && typeof pycmd === 'function';
+  var desktopBlocked = isDesktopAnki && window.ankiMicrophone !== true;
+  if (desktopBlocked) {
+    if (tip) {
+      tip.textContent = '桌面 Anki 需安装本项目配套插件（见 addon/ 目录）才能录音；AnkiDroid 可直接录音。';
+      tip.classList.add('show');
+    }
+    bRec.disabled = true;
+    bRec.title = '桌面 Anki 需安装配套麦克风插件';
+    stLabel.textContent = '需插件';
+  }
+
+  if (AP.url) { URL.revokeObjectURL(AP.url); AP.url = null; }
+  audio.pause();
+  audio.removeAttribute('src');
+  audio.load();
+
+  if (AP.active) stopActive();
+  // 每次模板脚本执行都换一个请求序号；旧脚本的授权回调若在此后到达，
+  // 会看到序号不匹配并主动丢弃流，避免按钮绑在已销毁的旧 DOM 上。
+  AP.reqSeq = (AP.reqSeq || 0) + 1;
+  var mySeq = AP.reqSeq;
+  // 旧脚本遗留的待授权请求由它自己的回调丢弃，这里解锁按钮。
+  AP.pendingSeq = 0;
+
+  var bar = document.getElementById('tmpRecBar');
+  ['touchstart','mousedown','touchend','mouseup','click'].forEach(function(ev){
+    bar.addEventListener(ev, function(e){ e.stopPropagation(); }, {passive:true});
+  });
+
+  function fmt(s){
+    s = Math.floor(s || 0);
+    function pad(n){ return n < 10 ? '0' + n : '' + n; }
+    return pad(Math.floor(s/3600)) + ':' + pad(Math.floor((s%3600)/60)) + ':' + pad(s%60);
+  }
+
+  function resetRecControls(state){
+    bRec.textContent = '🎤 录音';
+    bRec.classList.remove('recording');
+    bPause.disabled = true; bPause.textContent = '⏸ 暂停';
+    if (bCancel) bCancel.disabled = true;
+    stLabel.textContent = state || '待命';
+    tTime.textContent = '00:00:00';
+  }
+
+  // discard=true 时只丢弃本次录音，不写 IndexedDB、不进历史。
+  function stopActive(discard){
+    var a = AP.active;
+    if (!a) return;
+    AP.active = null;
+    a.discarded = !!discard;
+    clearInterval(a.timer);
+    try { if (a.paused && a.rec.state === 'paused') a.rec.resume(); } catch(e){}
+    try { if (a.rec.state !== 'inactive') a.rec.stop(); } catch(e){}
+    resetRecControls(discard ? '已取消' : '待命');
+  }
+
+  // 授权挂起时取消：作废序号，迟到的流会被原回调丢弃。
+  function cancelPendingAuth(){
+    if (!AP.pendingSeq) return false;
+    AP.pendingSeq = 0;
+    return true;
+  }
+
+  // -------- IndexedDB 通用操作 --------
+  function openDB(){
+    return new Promise(function(resolve, reject){
+      if (!window.indexedDB) { reject(); return; }
+      var req = indexedDB.open('anki_rec_db', 1);
+      req.onupgradeneeded = function(e){
+        if (!e.target.result.objectStoreNames.contains('recs'))
+          e.target.result.createObjectStore('recs');
+      };
+      req.onsuccess = function(e){ resolve(e.target.result); };
+      req.onerror = reject;
+    });
+  }
+
+  function loadHistory(){
+    if (AP.history) return Promise.resolve(AP.history);
+    return openDB().then(function(db){
+      return new Promise(function(resolve){
+        var req = db.transaction('recs','readonly').objectStore('recs').get(STORE_KEY);
+        req.onsuccess = function(){ AP.history = req.result || []; resolve(AP.history); };
+        req.onerror = function(){ AP.history = []; resolve(AP.history); };
+      });
+    }).catch(function(){ AP.history = []; return AP.history; });
+  }
+
+  function saveHistory(list){
+    AP.history = list;
+    return openDB().then(function(db){
+      return new Promise(function(resolve, reject){
+        var tx = db.transaction('recs','readwrite');
+        tx.objectStore('recs').put(list, STORE_KEY);
+        tx.oncomplete = resolve;
+        tx.onerror = reject;
+      });
+    });
+  }
+
+  // -------- 偏好读写 --------
+  function loadPreferences(){
+    return openDB().then(function(db){
+      return new Promise(function(resolve){
+        var req = db.transaction('recs','readonly').objectStore('recs').get(PREF_KEY);
+        req.onsuccess = function(){ resolve(req.result || {}); };
+        req.onerror = function(){ resolve({}); };
+      });
+    }).catch(function(){ return {}; });
+  }
+
+  function savePreference(key, value){
+    loadPreferences().then(function(prefs){
+      prefs[key] = value;
+      return openDB().then(function(db){
+        return new Promise(function(resolve, reject){
+          var tx = db.transaction('recs','readwrite');
+          tx.objectStore('recs').put(prefs, PREF_KEY);
+          tx.oncomplete = resolve;
+          tx.onerror = reject;
+        });
+      });
+    }).catch(function(){});
+  }
+
+  // -------- 应用偏好到 audio --------
+  function applyPreferences(prefs){
+    var rate = prefs.playbackRate;
+    if (rate && typeof rate === 'number' && rate > 0) {
+      audio.defaultPlaybackRate = rate;
+      audio.playbackRate = rate;
+    } else {
+      audio.defaultPlaybackRate = 1.5;
+      audio.playbackRate = 1.5;
+    }
+  }
+
+  // 加载偏好并设置
+  loadPreferences().then(function(prefs){
+    applyPreferences(prefs);
+    // 监听用户手动调整速度
+    audio.addEventListener('ratechange', function(){
+      var newRate = audio.playbackRate;
+      if (newRate && newRate > 0) {
+        savePreference('playbackRate', newRate);
+      }
+    });
+  });
+
+  // -------- 加载历史录音 --------
+  function loadBlob(blob){
+    if (AP.url) URL.revokeObjectURL(AP.url);
+    AP.url = URL.createObjectURL(blob);
+    audio.src = AP.url;
+    audio.load();
+    loadPreferences().then(function(prefs){
+      applyPreferences(prefs);
+    });
+  }
+
+  setTimeout(function(){
+    loadHistory().then(function(list){
+      if (AP.active) return;
+      for (var i = list.length - 1; i >= 0; i--){
+        if (list[i].cardId === CARD_ID){
+          loadBlob(list[i].blob);
+          if (!desktopBlocked) stLabel.textContent = '就绪';
+          break;
+        }
+      }
+    });
+  }, 30);
+
+  // -------- 录音相关 --------
+  function encodeWav(buf){
+    var ch = buf.numberOfChannels || 1, sr = buf.sampleRate, frames = buf.length;
+    var channels = [];
+    for (var c = 0; c < ch; c++) channels.push(buf.getChannelData(c));
+    var len = frames * ch * 2;
+    var ab = new ArrayBuffer(44 + len);
+    var v = new DataView(ab);
+    function w(str, off){
+      for (var i = 0; i < str.length; i++) v.setUint8(off + i, str.charCodeAt(i));
+    }
+    w('RIFF', 0); v.setUint32(4, 36 + len, true);
+    w('WAVE', 8); w('fmt ', 12);
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+    v.setUint16(22, ch, true); v.setUint32(24, sr, true);
+    v.setUint32(28, sr * ch * 2, true); v.setUint16(32, ch * 2, true);
+    v.setUint16(34, 16, true); w('data', 36);
+    v.setUint32(40, len, true);
+    var off = 44;
+    for (var i = 0; i < frames; i++){
+      for (var c = 0; c < ch; c++){
+        var s = Math.max(-1, Math.min(1, channels[c][i]));
+        v.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+        off += 2;
+      }
+    }
+    return new Blob([ab], {type: 'audio/wav'});
+  }
+
+  function finalizeAndSave(blob){
+    stLabel.textContent = '处理';
+    try {
+      var ctx = new (window.AudioContext || window.webkitAudioContext)();
+      var reader = new FileReader();
+      reader.onload = function(e){
+        ctx.decodeAudioData(e.target.result, function(buf){
+          addToHistory(encodeWav(buf));
+          ctx.close();
+        }, function(){
+          addToHistory(blob);
+          ctx.close();
+        });
+      };
+      reader.onerror = function(){ addToHistory(blob); ctx.close(); };
+      reader.readAsArrayBuffer(blob);
+    } catch(e) { addToHistory(blob); }
+  }
+
+  function addToHistory(blob){
+    loadHistory().then(function(list){
+      var found = false;
+      for (var i = 0; i < list.length; i++){
+        if (list[i].cardId === CARD_ID){
+          list[i].blob = blob;
+          found = true;
+          break;
+        }
+      }
+      if (!found) list.push({cardId: CARD_ID, blob: blob});
+      while (list.length > MAX_HISTORY) list.shift();
+      saveHistory(list).catch(function(){});
+      loadBlob(blob);
+      stLabel.textContent = '完成';
+    }).catch(function(){
+      loadBlob(blob);
+      stLabel.textContent = '失败';
+    });
+  }
+
+  bRec.onclick = function(e){
+    e.stopPropagation();
+    if (desktopBlocked) return;
+    if (AP.active) { stopActive(); return; }
+    if (AP.pendingSeq) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      stLabel.textContent = '无麦';
+      return;
+    }
+    var seq = mySeq;
+    AP.pendingSeq = seq;
+    bRec.textContent = '⏳ 授权';
+    if (bCancel) bCancel.disabled = false;
+    stLabel.textContent = '授权';
+    // Anki 的权限请求可能静默挂起；超时必须解锁按钮，否则永远点不动。
+    var timer = setTimeout(function(){
+      if (AP.pendingSeq === seq) {
+        AP.pendingSeq = 0;
+        resetRecControls('超时');
+        setTimeout(function(){ if (!AP.active && !AP.pendingSeq) stLabel.textContent = '待命'; }, 2500);
+      }
+    }, 10000);
+    navigator.mediaDevices.getUserMedia({audio: true}).then(function(s){
+      clearTimeout(timer);
+      // 翻面后模板脚本重跑会换序号；旧请求的流必须关掉，避免孤儿录音。
+      if (AP.pendingSeq !== seq) {
+        s.getTracks().forEach(function(t){ t.stop(); });
+        return;
+      }
+      AP.pendingSeq = 0;
+      var a = { rec: null, stream: s, chunks: [], timer: null, sec: 0, paused: false };
+      var r = new MediaRecorder(s);
+      a.rec = r;
+      r.ondataavailable = function(ev){ if (ev.data && ev.data.size) a.chunks.push(ev.data); };
+      r.onstop = function(){
+        clearInterval(a.timer);
+        s.getTracks().forEach(function(t){ t.stop(); });
+        if (AP.active === a) AP.active = null;
+        // 取消的录音直接丢弃：不生成 blob、不写 IndexedDB。
+        if (a.discarded) { a.chunks = []; return; }
+        var blob = new Blob(a.chunks, {type: a.chunks[0] ? a.chunks[0].type : 'audio/webm'});
+        finalizeAndSave(blob);
+        bRec.textContent = '🎤 录音';
+        bRec.classList.remove('recording');
+        bPause.disabled = true; bPause.textContent = '⏸ 暂停';
+        if (bCancel) bCancel.disabled = true;
+        stLabel.textContent = '处理';
+        tTime.textContent = '00:00:00';
+      };
+      r.start();
+      AP.active = a;
+      a.timer = setInterval(function(){ a.sec++; tTime.textContent = fmt(a.sec); }, 1000);
+      bRec.textContent = '⏹ 停止';
+      bRec.classList.add('recording');
+      bPause.disabled = false; bPause.textContent = '⏸ 暂停';
+      if (bCancel) bCancel.disabled = false;
+      stLabel.textContent = '录制';
+      tTime.textContent = '00:00:00';
+    }).catch(function(err){
+      clearTimeout(timer);
+      if (AP.pendingSeq !== seq) return;
+      AP.pendingSeq = 0;
+      bRec.textContent = '🎤 录音';
+      if (bCancel) bCancel.disabled = true;
+      var name = err && err.name;
+      stLabel.textContent = name === 'NotAllowedError' ? '无权限' : (name === 'NotFoundError' ? '无麦' : '错误');
+      setTimeout(function(){ if (!AP.active && !AP.pendingSeq) stLabel.textContent = '待命'; }, 2500);
+    });
+  };
+
+  bPause.onclick = function(e){
+    e.stopPropagation();
+    var a = AP.active;
+    if (!a || !a.rec) return;
+    if (!a.paused){
+      a.rec.pause(); a.paused = true;
+      bPause.textContent = '▶ 继续'; stLabel.textContent = '暂停';
+      clearInterval(a.timer);
+    } else {
+      a.rec.resume(); a.paused = false;
+      bPause.textContent = '⏸ 暂停'; stLabel.textContent = '录制';
+      a.timer = setInterval(function(){ a.sec++; tTime.textContent = fmt(a.sec); }, 1000);
+    }
+  };
+
+  if (bCancel) {
+    bCancel.onclick = function(e){
+      e.stopPropagation();
+      if (desktopBlocked) return;
+      // 录制中：丢弃当前 MediaRecorder 的数据；授权中：作废请求序号。
+      if (AP.active) { stopActive(true); return; }
+      if (cancelPendingAuth()) { resetRecControls('取消'); }
+    };
+  }
+
+  var prevCleanup = window.cleanup;
+  window.cleanup = function(){
+    if (typeof prevCleanup === 'function') { try { prevCleanup(); } catch(e){} }
+    if (AP.active) stopActive();
+    cancelPendingAuth();
+  };
+})();
+</script>
