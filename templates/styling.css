@@ -5,7 +5,7 @@
   --surface-3: #e6e3db;
   --text: #423e35;
   --text-strong: #17150f;
-  --text-muted: #67635a;
+  --text-muted: #605c53;
   --line: #dcd8ce;
   --line-strong: #c3beb0;
   --row-line: #bfb9a6;
@@ -25,14 +25,19 @@
   --img-opacity: 0.92;
   --zebra-odd: #e0dfda;
   --zebra-even: #fbfaf7;
+
+  --mark-red: #9c241d;
+  --mark-yellow: #6b4900;
+  --mark-green: #1a5b3a;
+  --mark-blue: #174f7e;
+  --svg-line: var(--text-muted);
   color-scheme: light;
 
-  /* 间距尺度：只管节奏，不参与配色，昼夜模式共用 */
-  --sp-1: 0.35rem;   /* 列表项间距、嵌套缩进 */
-  --sp-2: 0.6rem;    /* 常规块间距与内边距 */
-  --sp-3: 0.9rem;    /* 标题上方、分隔线前后 */
-  --sp-4: 2.4rem;    /* 正文底部留白 */
-  --gutter: 1.75rem; /* 左侧统一留白 */
+  --sp-1: 0.35rem;
+  --sp-2: 0.6rem;
+  --sp-3: 0.9rem;
+  --sp-4: 2.4rem;
+  --gutter: 1.75rem;
 }
 
 .night_mode {
@@ -59,16 +64,21 @@
   --on-blue: #111417;
   --rec: #e4695f;
   --on-rec: #111417;
-  --img-opacity: 0.78;
+  --img-opacity: 0.92;
   --zebra-odd: #2a3035;
   --zebra-even: #181c20;
+  --mark-red: #f0897f;
+  --mark-yellow: #e0bc63;
+  --mark-green: #74c99c;
+  --mark-blue: #86c0ea;
+  --svg-line: var(--text-muted);
   color-scheme: dark;
   color: var(--text);
   background: var(--bg);
 }
 
-.night_mode body,
-.night_mode html {
+html.night_mode,
+.night_mode body {
   color-scheme: dark;
 }
 
@@ -192,6 +202,7 @@ hr,
   position: sticky;
   top: 0;
   z-index: 21;
+  color: var(--text-strong);
   background: var(--surface-3);
   border-bottom: 1px solid var(--line);
 }
@@ -201,7 +212,6 @@ hr,
   border-bottom-color: var(--line);
 }
 
-/* 吸顶标题的层叠补偿：负 margin 与等量 padding-top 保持原值，勿随间距放大 */
 .card-scroller:has(.ap-head) .back,
 .ap-head ~ .back {
   margin-top: calc(-1 * var(--ap-head-h, 120px));
@@ -214,7 +224,8 @@ hr,
   position: relative;
   line-height: 1.7rem;
   padding-top: var(--sp-2);
-  word-break: keep-all;
+  word-break: normal;
+  overflow-wrap: anywhere;
   padding-bottom: var(--sp-4);
 }
 
@@ -237,6 +248,18 @@ hr,
 
 .night_mode .drag-mask {
   border-top-color: var(--line);
+}
+
+.ap-hint {
+  display: none;
+  margin: var(--sp-2) 0;
+  padding: 0.35rem 0.6rem;
+  border-left: 3px solid var(--yellow);
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: 0.92rem;
+  line-height: 1.55rem;
+  border-radius: 0.2rem;
 }
 
 .markdown-body {
@@ -267,7 +290,6 @@ hr,
   padding-bottom: 0 !important;
 }
 
-/* 首个标题贴顶，保持原值 */
 .markdown-body > h1:first-child,
 .markdown-body > h2:first-child,
 .markdown-body > h3:first-child,
@@ -304,7 +326,6 @@ hr,
   border-radius: 0.25rem;
 }
 
-/* 相邻列表项的 margin 折叠补偿，保持原值 */
 .markdown-body li + li {
   margin-top: 0 !important;
 }
@@ -368,7 +389,6 @@ hr,
   color: var(--text) !important;
 }
 
-/* 表格内字号统一：标题、code、small、上下标等后代一律继承表格字号 */
 .markdown-body table,
 .markdown-body table caption,
 .markdown-body table th,
@@ -383,7 +403,6 @@ hr,
   line-height: 1.7rem !important;
 }
 
-/* 表头默认加粗会与正文视觉不齐，一并归一 */
 .markdown-body table th {
   font-weight: inherit !important;
 }
@@ -431,28 +450,21 @@ hr,
 .markdown-body table td,
 .markdown-body table th {
   color: var(--text) !important;
-  padding: 0.4rem 0.6rem !important;   /* th / td 同一套边距 */
+  padding: 0.4rem 0.6rem !important;
   max-width: 100%;
-  word-break: keep-all;
-  overflow-wrap: anywhere;             /* 长内容列仍可紧急断行 */
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 
-/* 仅表头不换行：列宽下限与 nowrap 都只给 th，td 沿用正文换行策略 */
-.markdown-body table thead tr:first-child th,
-.markdown-body table tr:first-child th {
-  min-width: 3.6rem;       /* 两个汉字 + 左右 0.6rem padding */
-  white-space: nowrap;
-  overflow-wrap: normal;
-}
-
-/* 兜底：首列 td 明确允许换行，避免被外部 nowrap 规则污染 */
 .markdown-body table td {
   white-space: normal;
 }
 
-.markdown-body td.zd { border-left: 1px solid var(--blue) !important; }
-.markdown-body td.fz { border-left: 1px solid var(--yellow) !important; }
-.markdown-body td.cw { border-left: 1px solid var(--red) !important; }
+/* ↓ 表头不折行：nowrap，并移除 overflow-wrap: anywhere */
+.markdown-body table thead tr:first-child th,
+.markdown-body table tr:first-child th {
+  white-space: nowrap;
+}
 
 .markmap,
 markmap-view {
@@ -504,11 +516,13 @@ markmap-view,
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
   gap: var(--sp-2);
+  row-gap: 0.35rem;
 }
 
 .ap-btn {
-  min-width: 3.4rem;
+  min-width: 3.2rem;
   height: 2.5rem;
   padding: 0 0.35rem;
   border: 1px solid var(--ap-line);
@@ -525,7 +539,9 @@ markmap-view,
 }
 
 .ap-btn:disabled {
-  opacity: 0.4;
+  color: var(--text-muted);
+  background: var(--surface-3);
+  border-color: var(--line);
   cursor: default;
 }
 
@@ -551,13 +567,16 @@ markmap-view,
   font-size: 0.95rem;
   color: var(--ap-sub);
   font-variant-numeric: tabular-nums;
-  min-width: 4.6em;
+  min-width: 4.2em;
   text-align: center;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .ap-tip {
   display: none;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   line-height: 1.6rem;
   text-align: center;
   color: var(--ap-sub);
@@ -570,8 +589,148 @@ markmap-view,
 }
 
 .ap-native {
-  display: block;
+  display: none;
   width: 100%;
   height: 2.5rem;
   border-radius: 0.3rem;
+  color: var(--text);
+  background: var(--surface-3);
+  color-scheme: inherit;
 }
+
+.ap-native.has-src {
+  display: block;
+}
+
+.red,    .markdown-body .red,    .markdown-body p .red,    .markdown-body td .red    { color: var(--mark-red)    !important; }
+.yellow, .markdown-body .yellow, .markdown-body p .yellow, .markdown-body td .yellow { color: var(--mark-yellow) !important; }
+.green,  .markdown-body .green,  .markdown-body p .green,  .markdown-body td .green  { color: var(--mark-green)  !important; }
+.blue,   .markdown-body .blue,   .markdown-body p .blue,   .markdown-body td .blue   { color: var(--mark-blue)   !important; }
+.cw,     .markdown-body .cw,     .markdown-body td.cw                              { color: var(--mark-red)    !important; }
+
+.markdown-body li.zd::marker { color: var(--mark-blue)   !important; }
+.markdown-body li.fz::marker { color: var(--mark-yellow) !important; }
+.markdown-body li.cw::marker { color: var(--mark-red)    !important; }
+.markdown-body li.zd { box-shadow: inset 1px 0 0 var(--mark-blue)   !important; }
+.markdown-body li.fz { box-shadow: inset 1px 0 0 var(--mark-yellow) !important; }
+.markdown-body li.cw { box-shadow: inset 1px 0 0 var(--mark-red)    !important; }
+.markdown-body td.zd { box-shadow: inset 1px 0 0 var(--mark-blue)   !important; }
+.markdown-body td.fz { box-shadow: inset 1px 0 0 var(--mark-yellow) !important; }
+.markdown-body td.cw { box-shadow: inset 1px 0 0 var(--mark-red)    !important; }
+.ap-btn.ap-cancel:not(:disabled) { color: var(--mark-red) !important; border-color: var(--mark-red) !important; }
+
+.red.on,    .markdown-body .red.on,    .markdown-body td.red.on,    .markdown-body li.red.on {
+  background: var(--red)    !important; color: var(--on-red)    !important;
+  padding: 0.1rem 0.3rem; border-radius: 0.2rem;
+}
+.yellow.on, .markdown-body .yellow.on, .markdown-body td.yellow.on, .markdown-body li.yellow.on {
+  background: var(--yellow) !important; color: var(--on-yellow) !important;
+  padding: 0.1rem 0.3rem; border-radius: 0.2rem;
+}
+.green.on,  .markdown-body .green.on,  .markdown-body td.green.on,  .markdown-body li.green.on {
+  background: var(--green)  !important; color: var(--on-green) !important;
+  padding: 0.1rem 0.3rem; border-radius: 0.2rem;
+}
+.blue.on,   .markdown-body .blue.on,   .markdown-body td.blue.on,   .markdown-body li.blue.on {
+  background: var(--blue)   !important; color: var(--on-blue)   !important;
+  padding: 0.1rem 0.3rem; border-radius: 0.2rem;
+}
+
+.markdown-body blockquote p { color: var(--quote-fg) !important; }
+
+.markmap, markmap-view, .mermaid,
+.markmap svg, markmap-view svg, .mermaid svg { color: var(--text); }
+
+.markmap svg, markmap-view svg, .mermaid svg { background: transparent !important; }
+
+.markmap svg text, .markmap svg tspan,
+markmap-view svg text, markmap-view svg tspan,
+.mermaid svg text, .mermaid svg tspan {
+  fill: var(--text) !important;
+}
+.markmap svg foreignObject, .markmap svg foreignObject *,
+markmap-view svg foreignObject, markmap-view svg foreignObject *,
+.mermaid svg foreignObject, .mermaid svg foreignObject * {
+  color: var(--text) !important;
+  background: transparent !important;
+}
+.markmap svg .nodeLabel, markmap-view svg .nodeLabel,
+.mermaid svg .nodeLabel { color: var(--text) !important; }
+
+.mermaid svg text.nodeLabel, .mermaid svg text.label,
+.mermaid svg text.titleText, .mermaid svg text.clusterText {
+  fill: var(--text) !important;
+  color: var(--text) !important;
+}
+
+.mermaid svg rect.label, .mermaid svg .edgeLabel rect {
+  fill: var(--surface-2) !important;
+}
+.mermaid svg foreignObject > div {
+  background: var(--surface-2) !important;
+  background-color: var(--surface-2) !important;
+}
+
+.markmap svg path, markmap-view svg path,
+.mermaid svg path, .mermaid svg line, .mermaid svg polyline {
+  stroke: var(--svg-line) !important;
+}
+.markmap svg circle, markmap-view svg circle {
+  fill: var(--svg-line) !important;
+}
+.mermaid svg .node rect, .mermaid svg .node circle,
+.mermaid svg .node polygon, .mermaid svg .cluster rect {
+  fill: var(--surface-3) !important;
+  stroke: var(--svg-line) !important;
+}
+.mermaid svg marker path, .mermaid svg defs path {
+  fill: var(--svg-line) !important;
+  stroke: var(--svg-line) !important;
+}
+
+.mermaid {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 0.375rem !important;
+  overflow: hidden;
+  opacity: 1 !important;
+}
+.markmap svg, markmap-view svg, .mermaid svg {
+  display: block;
+  width: 100%;
+  height: 400px;
+}
+
+img { opacity: var(--img-opacity); }
+
+.markdown-body em,
+.markdown-body i {
+  font-style: italic;
+  color: var(--text-muted);
+  color: color-mix(in srgb, var(--text) 80%, var(--bg));
+}
+
+.markdown-body blockquote em,
+.markdown-body blockquote i {
+  color: var(--quote-fg);
+  color: color-mix(in srgb, var(--quote-fg) 80%, var(--surface-2));
+}
+
+.back table td[data-g="odd"],
+.back table th[data-g="odd"]  { background: var(--zebra-odd)  !important; }
+.back table td[data-g="even"],
+.back table th[data-g="even"] { background: var(--zebra-even) !important; }
+.back table td[rowspan][data-g] { box-shadow: inset 2px 0 0 var(--line-strong); }
+
+.kp{
+  word-break: keep-all !important;
+}
+
+/* ↓ 仅去除表格最左侧边框（兼容 github-markdown.css 的单元格边框） */
+.markdown-body table tr > :first-child,
+.back table tr > :first-child {
+  border-left: 0 !important;
+}
+
+/* 左列竖线若来自 Anki 原生表格 rowspan 编号列的 inset 阴影，一并去掉 */
+.back table td[rowspan][data-g] { box-shadow: none !important; }

@@ -181,37 +181,33 @@
         /* 方向合并语法（箭头格自身文字与样式忽略）：
          *   > 写在右侧格：该格并入左侧格，左侧格向右扩展
          *   < 写在左侧格：该格并入右侧格，右侧格向左扩展
-         * 连续箭头可一次跨多列，例如 A|>|> 得到 colspan=3，<|<|A 同理。 */
+         * 连续箭头可一次跨多列，例如 A|>|> 得到 colspan=3，<|<|A 同理。
+         * left/right 分别记录宿主向左、向右吞并的列数，避免跨方向偏移错误。 */
         function parseCell(raw) {
           var st = extractCellStyle(raw);
           var text = st.text.trim();
           var arrow = '';
-          if (text === '>' || text === '<') {
-            arrow = text;
+          if (text === '>' || text === '<' || text === '&gt;' || text === '&lt;') {
+            arrow = text === '&gt;' ? '>' : (text === '&lt;' ? '<' : text);
             text = '';
           }
-          return { text: text, arrow: arrow, cls: st.class, id: st.id, colspan: 1, rowspan: 1 };
+          return { text: text, arrow: arrow, cls: st.class, id: st.id, left: 0, right: 0, rowspan: 1 };
         }
         var table = rows.map(function (row) { return row.map(parseCell); });
 
-        // 显式方向合并：先让箭头格找到最近的普通格作为吞并目标。
+        // 显式方向合并：箭头格找到最近的普通格作为吞并目标，按方向记入宿主左右扩展量。
         for (var ri = 0; ri < table.length; ri++) {
-          var targets = table[ri].map(function () { return []; });
           for (var ci = 0; ci < cols; ci++) {
             var cell = table[ri][ci];
             if (!cell.arrow) continue;
             var t = cell.arrow === '>' ? ci - 1 : ci + 1;
             if (cell.arrow === '>') {
               while (t >= 0 && table[ri][t].arrow) t--;
+              if (t >= 0 && !table[ri][t].arrow) { table[ri][t].right++; cell.consumed = true; }
             } else {
               while (t < cols && table[ri][t].arrow) t++;
+              if (t < cols && !table[ri][t].arrow) { table[ri][t].left++; cell.consumed = true; }
             }
-            if (t >= 0 && t < cols && !table[ri][t].arrow) targets[t].push(ci);
-          }
-          for (var ci2 = 0; ci2 < cols; ci2++) {
-            var host = table[ri][ci2];
-            host.colspan += targets[ci2].length;
-            targets[ci2].forEach(function (k) { table[ri][k].consumed = true; });
           }
         }
 
@@ -228,19 +224,39 @@
                 a.rowspan++;
               }
             } else {
-              while (ac + a.colspan < cols) {
-                var rt = table[ar][ac + a.colspan];
+              while (ac + a.right + 1 < cols) {
+                var rt = table[ar][ac + a.right + 1];
                 if (rt.consumed || rt.text !== a.text) break;
                 rt.consumed = true;
-                a.colspan++;
+                a.right++;
               }
+            }
+          }
+        }
+
+        /* 右侧空白列自动合并：每行有文字的格吞并其右侧连续空白格，
+         * 表头与数据行一致；显式箭头与同文本合并优先，已消费的格不参与。
+         * 起点为 rc + 1 + host.right（跳过宿主自身与已向右吞并的列）。
+         * 例：| 共同症状 | 心悸… | | | -> <td>共同症状</td><td colspan="4">心悸…</td> */
+        for (var rr = 0; rr < table.length; rr++) {
+          for (var rc = 0; rc < cols; rc++) {
+            var host = table[rr][rc];
+            if (host.consumed || host.arrow || !host.text) continue;
+            var right = rc + 1 + host.right;
+            while (right < cols) {
+              var blank = table[rr][right];
+              if (blank.consumed || blank.arrow || blank.text) break;
+              blank.consumed = true;
+              host.right++;
+              right++;
             }
           }
         }
 
         function cellAttrs(cell, i, tag) {
           var a = alignStyle(i);
-          if (cell.colspan > 1) a += ' colspan="' + cell.colspan + '"';
+          var span = 1 + cell.left + cell.right;
+          if (span > 1) a += ' colspan="' + span + '"';
           if (cell.rowspan > 1) a += ' rowspan="' + cell.rowspan + '"';
           if (cell.cls) a += ' class="' + cell.cls + '"';
           if (cell.id) a += ' id="' + cell.id + '"';

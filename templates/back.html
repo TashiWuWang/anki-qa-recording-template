@@ -1,30 +1,30 @@
 {{FrontSide}}
 
+<link rel="stylesheet" href="github-markdown.css">
+
 <div class='back'>
 {{背面}}
 
 <div id="dragMask" class="drag-mask">
-<pre class='btm'>
-<span class='btm'>先回忆几遍，确定能完整回忆后再点按钮！</span>
+  <pre class='btm'>
+<span class='btm'>先口述核心骨架，再拖开遮罩核对枝叶！</span>
 <span>按钮	  答案对错，回忆状态</span>
-<i class='red'>重来	✘ 未答对，一片空白，回忆不全！😫</i>
-<i class='yellow'>困难	✔ 已答对，心存疑虑，耗时较长！😖</i>
-<i class='green'>良好	✔ 已答对，略加思索，顺利忆起！😊</i>
-<i class='blue'>简单	✔ 已答对，不假思索，毫不费力！😄</i>
+<i class='red'>重来	✘ 未能答对，核心空白，混淆错乱！😫</i>
+<i class='yellow'>困难	✔ 勉强答对，核心费力，耗时较长！😖</i>
+<i class='green'>良好	✔ 顺利答对，核心完整，细节偶漏！😊</i>
+<i class='blue'>简单	✔ 轻松答对，核心流畅，细节无误！😄</i>
 </pre>
-<hr>
-<div id='stat' class='btm'>
-</div>
-<span class='btm'>👆 困难/良好/简单，都需要能够回忆完整的核心知识点！</span>
-<hr>
+  <hr>
+  <div id='stat' class='btm'></div>
+  <div id='apHint' class='ap-hint'></div>
+  <span class='btm'>👆 困难/良好/简单，核心骨架完整即可，枝叶可漏！</span>
+  <hr>
 </div>
 </div>
 
 <script>
-// markmap 预处理：沿用 0.18 的纯文本 Markdown 块，补齐 1.x 所需的主题属性
 (function() {
   function isNight() {
-    // 沿祖先链找 night_mode，避免依赖该类挂在 body 还是 html。
     var el = document.querySelector('.markmap') || document.querySelector('markmap-view') || document.body;
     while (el) {
       if (el.classList && el.classList.contains('night_mode')) return true;
@@ -56,9 +56,9 @@
     applyScheme(el);
   });
 
-  // Anki 切换昼夜主题时，同步更新已渲染的 markmap-view；没有导图就不挂监听。
+  var observer = null;
   if (window.MutationObserver && document.querySelector('.markmap')) {
-    var observer = new MutationObserver(function() {
+    observer = new MutationObserver(function() {
       document.querySelectorAll('markmap-view, .markmap').forEach(applyScheme);
     });
     if (document.documentElement) {
@@ -68,39 +68,28 @@
       observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
     }
   }
+
+  var prevCleanup = window.cleanup;
+  window.cleanup = function() {
+    if (observer) {
+      try { observer.disconnect(); } catch(e) {}
+      observer = null;
+    }
+    if (typeof prevCleanup === 'function') {
+      try { prevCleanup(); } catch(e) {}
+    }
+  };
 })();
 </script>
+
+<script src="markdown-it.min.js"></script>
+<script src="markdown-it-custom.js"></script>
+<script src="markmap-autoloader.js"></script>
 
 <script>
 (function() {
   function run() {
     var MD_SELECTOR = '.md, .markdown-body';
-
-    // 按需加载媒体：只有内容含对应元素时才注入标签。
-    // 用 data 标记而不是 window 全局判断，兼容 Anki 复用 webview 与重建文档两种情况。
-    function loadScript(src, flag) {
-      if (document.querySelector('script[data-' + flag + ']')) return Promise.resolve();
-      return new Promise(function(resolve, reject) {
-        var s = document.createElement('script');
-        s.src = src;
-        s.setAttribute('data-' + flag, '1');
-        s.onload = resolve;
-        s.onerror = function() { reject(new Error('媒体加载失败：' + src)); };
-        document.head.appendChild(s);
-      });
-    }
-    function loadCss(href, flag) {
-      if (document.querySelector('link[data-' + flag + ']')) return Promise.resolve();
-      return new Promise(function(resolve, reject) {
-        var l = document.createElement('link');
-        l.rel = 'stylesheet';
-        l.href = href;
-        l.setAttribute('data-' + flag, '1');
-        l.onload = resolve;
-        l.onerror = function() { reject(new Error('样式加载失败：' + href)); };
-        document.head.appendChild(l);
-      });
-    }
 
     function renderMarkdownElements() {
       if (typeof window.markdownit === 'undefined') {
@@ -109,19 +98,24 @@
       }
       var plugin = window.markdownitCustomExtension;
       var md = window.markdownit({ html: true, breaks: true, linkify: true, typographer: false });
-      if (plugin) { md.use(plugin); } else { console.warn('markdown-it-custom-extension 未加载'); }
+      if (plugin) { md.use(plugin); }
+      else { console.warn('markdown-it-custom-extension 未加载'); }
+
       function getMdSource(el) {
         var html = el.innerHTML;
         html = html.replace(/<(div|p|li|tr|h[1-6]|blockquote)[^>]*>/gi, '\n');
         html = html.replace(/<\/(div|p|li|tr|h[1-6]|blockquote)>/gi, '\n');
         html = html.replace(/<br\s*\/?>/gi, '\n');
         var entities = {'&gt;':'>', '&lt;':'<', '&amp;':'&', '&quot;':'"', '&#39;':"'", '&nbsp;':' '};
-        html = html.replace(/&(?:gt|lt|amp|quot|#39|nbsp);/gi, function(m) { return entities[m.toLowerCase()]; });
+        html = html.replace(/&(?:gt|lt|amp|quot|#39|nbsp);/gi, function(m) {
+          return entities[m.toLowerCase()];
+        });
         html = html.replace(/(^|\n)[ \t]+([#>\-\*])/g, '$1$2');
         html = html.replace(/(^|\n)([ \t]*\|[^\n]*(?:\n[ \t]*\|[^\n]*)+)/g, '\n\n$2\n\n');
         html = html.replace(/\n{3,}/g, '\n\n');
         return html;
       }
+
       var els = Array.prototype.slice.call(document.querySelectorAll(MD_SELECTOR));
       els.forEach(function(el) {
         if (el.classList.contains('markmap')) return;
@@ -138,15 +132,22 @@
         var numberSequences = cleaned.match(/\d+(?:\.\d+)?/g) || [];
         return bmp + ext + englishWords.length + numberSequences.length;
       }
+
       function countUnits(el) {
         var cloneEl = el.cloneNode(true);
         cloneEl.querySelectorAll('sub').forEach(function(sub) { sub.remove(); });
         return countChineseAndWords(cloneEl.textContent || '');
       }
+
       var back = document.querySelector('.back');
       if (!back) return;
+
+      var cwCount = back.querySelectorAll('.cw').length;
+
       var clone = back.cloneNode(true);
-      clone.querySelectorAll('#dragMask, #tmpRecBar, code, .markmap, .markmap-svg, .anki-comment').forEach(function(el) { el.remove(); });
+      clone.querySelectorAll('#dragMask, #tmpRecBar, code, .markmap, .markmap-svg, .anki-comment').forEach(function(el) {
+        el.remove();
+      });
 
       function sumMd() {
         var total = 0;
@@ -158,69 +159,152 @@
         });
         return total;
       }
+
       function sum(sel) {
         var total = 0;
         clone.querySelectorAll(sel).forEach(function(el) { total += countUnits(el); });
         return total;
       }
+
       var frontEl = document.getElementById('apFront') || document.querySelector('.front');
       var frontUnits = frontEl ? countUnits(frontEl) : 0;
+      var mdUnits = sumMd();
+      var zdUnits = sum('.zd');
+      var fzUnits = sum('.fz');
+
       var stat = document.getElementById('stat');
       if (stat) {
         stat.style.whiteSpace = 'normal';
-        stat.innerHTML = '📊 正面：' + frontUnits + '字｜md：' + sumMd() + '字｜zd：' + sum('.zd') + '字｜fz：' + sum('.fz') + '字';
+        stat.innerHTML =
+          '📊 正面：' + frontUnits +
+          '字｜md：' + mdUnits +
+          '字｜zd：' + zdUnits +
+          '字｜fz：' + fzUnits +
+          '字｜cw：' + cwCount + '处';
+      }
+
+      var hint = document.getElementById('apHint');
+      if (hint) {
+        var hints = [];
+        var meta = document.getElementById('apMeta');
+        var tags = meta ? (meta.dataset.tags || '') : '';
+        if (cwCount > 0 || /易混|易错/.test(tags)) {
+          hints.push('⚠ 易混/易错卡：先口述「vs 谁、差在哪」，再说核心骨架。');
+        }
+        if (mdUnits > 320 || (zdUnits + fzUnits) > 420) {
+          hints.push('📌 本卡偏重：只判核心骨架，枝叶拖开后认领。');
+        }
+        hint.innerHTML = hints.length ? hints.join('<br>') : '';
+        hint.style.display = hints.length ? 'block' : 'none';
       }
     }
 
-    // 拖拽遮罩（不依赖媒体资源）
+    function colorRowspanGroups() {
+      var back = document.querySelector('.back');
+      if (!back) return;
+      back.querySelectorAll('[data-g]').forEach(function(el) { delete el.dataset.g; });
+
+      back.querySelectorAll('table').forEach(function(table) {
+        var bodies = table.tBodies.length
+          ? Array.prototype.slice.call(table.tBodies)
+          : [table];
+        var rows = [];
+        bodies.forEach(function(body) {
+          var rs = body.rows
+            ? Array.prototype.slice.call(body.rows)
+            : Array.prototype.slice.call(body.querySelectorAll('tr'));
+          rs.forEach(function(tr) {
+            if (!tr.closest('thead')) rows.push(tr);
+          });
+        });
+
+        var hasGroup = rows.some(function(tr) {
+          return Array.prototype.slice.call(tr.querySelectorAll('td, th')).some(function(c) {
+            return parseInt(c.getAttribute('rowspan'), 10) > 1;
+          });
+        });
+        if (!hasGroup) return;
+
+        var g = 0;
+        rows.forEach(function(tr) {
+          var cells = Array.prototype.slice.call(tr.querySelectorAll('td, th'));
+          var hasRowspan = cells.some(function(c) {
+            return parseInt(c.getAttribute('rowspan'), 10) > 1;
+          });
+          if (hasRowspan) g++;
+          if (g === 0) return;
+          var tone = (g % 2 === 1) ? 'odd' : 'even';
+          tr.dataset.g = tone;
+          cells.forEach(function(c) { c.dataset.g = tone; });
+        });
+      });
+    }
+
+    function afterRender() {
+      colorRowspanGroups();
+      calculateStats();
+      if (window.__syncApHead) window.__syncApHead();
+    }
+
     (function() {
       var head = document.getElementById('apHead');
       var mask = document.getElementById('dragMask');
       var back = document.querySelector('.back');
       if (!mask || !back) return;
 
-      var headH = head ? head.offsetHeight : 0;
-      document.documentElement.style.setProperty('--ap-head-h', headH + 'px');
+      function curHeadH() {
+        return head ? head.offsetHeight : 0;
+      }
 
-      var drag = false, startY = 0, top = 0;
       var gapRem = 1.5;
       var gapPx = gapRem * parseFloat(getComputedStyle(document.documentElement).fontSize);
 
-      mask.style.top = headH + 'px';
+      mask.style.top = curHeadH() + 'px';
 
-      function onDown(clientY, e){
+      var drag = false, startY = 0, top = 0;
+
+      function onDown(clientY, e) {
         drag = true;
         startY = clientY;
-        top = parseInt(mask.style.top) || 0;
+        top = parseInt(mask.style.top, 10) || curHeadH();
+        mask.dataset.dragged = '1';
         if (e && e.cancelable) e.preventDefault();
       }
-      function move(clientY, e){
+
+      function move(clientY, e) {
         if (!drag) return;
         if (e && e.cancelable) e.preventDefault();
-        var maxTop = Math.max(headH, back.offsetHeight - gapPx);
-        var newTop = Math.min(Math.max(headH, top + clientY - startY), maxTop);
+        var hH = curHeadH();
+        var maxTop = Math.max(hH, back.offsetHeight - gapPx);
+        var newTop = Math.min(Math.max(hH, top + clientY - startY), maxTop);
         mask.style.top = newTop + 'px';
       }
-      function onUp(){ drag = false; }
 
-      mask.addEventListener('mousedown', function(e){ onDown(e.clientY, e); });
-      mask.addEventListener('touchstart', function(e){
+      function onUp() {
+        drag = false;
+      }
+
+      mask.addEventListener('mousedown', function(e) { onDown(e.clientY, e); });
+      mask.addEventListener('touchstart', function(e) {
         if (e.touches.length === 1) onDown(e.touches[0].clientY, e);
-      }, {passive:false});
+      }, {passive: false});
 
-      var onMouseMove = function(e){ move(e.clientY, e); };
-      var onTouchMove = function(e){
+      var onMouseMove = function(e) { move(e.clientY, e); };
+      var onTouchMove = function(e) {
         if (e.touches.length === 1) move(e.touches[0].clientY, e);
       };
+
       document.addEventListener('mousemove', onMouseMove);
-      document.addEventListener('touchmove', onTouchMove, {passive:false});
+      document.addEventListener('touchmove', onTouchMove, {passive: false});
       document.addEventListener('mouseup', onUp);
       document.addEventListener('touchend', onUp);
       document.addEventListener('touchcancel', onUp);
 
       var prevCleanup = window.cleanup;
-      window.cleanup = function(){
-        if (typeof prevCleanup === 'function') { try { prevCleanup(); } catch(e){} }
+      window.cleanup = function() {
+        if (typeof prevCleanup === 'function') {
+          try { prevCleanup(); } catch(e) {}
+        }
         document.removeEventListener('mousemove', onMouseMove);
         document.removeEventListener('touchmove', onTouchMove);
         document.removeEventListener('mouseup', onUp);
@@ -229,29 +313,8 @@
       };
     })();
 
-    var mdEls = document.querySelectorAll(MD_SELECTOR);
-    var mapEls = document.querySelectorAll('.markmap');
-
-    if (mdEls.length) {
-      loadCss('github-markdown.css', 'anki-md-css')
-        .then(function() { return loadScript('markdown-it.min.js', 'anki-md-core'); })
-        .then(function() { return loadScript('markdown-it-custom.js', 'anki-md-ext'); })
-        .then(renderMarkdownElements)
-        .then(calculateStats)
-        .catch(function(e) { console.warn(e.message); calculateStats(); });
-    } else {
-      calculateStats();
-    }
-
-    if (mapEls.length) {
-      loadScript('markmap-autoloader.js?v=1.1.2custom', 'anki-markmap')
-        .then(function() {
-          if (window.ankiMarkmap && typeof window.ankiMarkmap.renderAll === 'function') {
-            window.ankiMarkmap.renderAll();
-          }
-        })
-        .catch(function(e) { console.warn(e.message); });
-    }
+    renderMarkdownElements();
+    afterRender();
   }
 
   if (document.readyState !== 'loading') run();
