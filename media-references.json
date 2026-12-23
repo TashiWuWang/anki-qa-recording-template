@@ -12,8 +12,8 @@
     "referenced_in": [
       "back.html"
     ],
-    "size_bytes": 17054,
-    "sha256": "502ad606cdf6ab36cd980df8704d1a151a36c437fef772d49842c3e66e7ca76e"
+    "size_bytes": 20124,
+    "sha256": "a83676809dc4d495605841a2521dd7a4904b2a7e1751032b6a4fa485f4de7c13"
   },
   {
     "filename": "markdown-it.min.js",

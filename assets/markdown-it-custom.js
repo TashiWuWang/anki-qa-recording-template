@@ -263,12 +263,79 @@
           return '<' + tag + a + '>';
         }
 
+        /* 按内容长度自动分配列宽：
+         * 统计每列单元格的最长单行视觉宽度（中文按 1、ASCII 按 0.55），
+         * 表头权重略低以免等长表头把各列拉成均分；合并格需求按跨度分摊。
+         * 结果输出为 <colgroup> 百分比，配合 table-layout:fixed 生效。 */
+        function visualWidth(s) {
+          var w = 0;
+          for (var i = 0; i < s.length; i++) {
+            w += s.charCodeAt(i) > 0x2e80 ? 1 : 0.55;
+          }
+          return w;
+        }
+        function cellNeed(text) {
+          var s = String(text == null ? '' : text);
+          s = s.replace(/<[^>]*>/g, ' ')
+               .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+               .replace(/[*_~`]/g, '')
+               .replace(/&nbsp;/gi, ' ')
+               .replace(/&lt;/g, '<')
+               .replace(/&gt;/g, '>');
+          var parts = s.split(/(?:<br\s*\/?>|\s{2,}|\n)/i);
+          var max = 0, sum = 0;
+          parts.forEach(function (p) {
+            var w = visualWidth(p.trim());
+            if (w > max) max = w;
+            sum += w;
+          });
+          return Math.max(max, sum * 0.45);
+        }
+        var need = [];
+        for (var nc = 0; nc < cols; nc++) need.push(0);
+        for (var nr = 0; nr < table.length; nr++) {
+          for (var nci = 0; nci < cols; nci++) {
+            var nc2 = table[nr][nci];
+            if (nc2.consumed) continue;
+            var span = 1 + nc2.left + nc2.right;
+            var demand = cellNeed(nc2.text) * (nr === 0 ? 0.65 : 1);
+            if (span === 1) {
+              if (demand > need[nci]) need[nci] = demand;
+            } else {
+              var share = demand / span;
+              for (var nk = nci - nc2.left; nk <= nci + nc2.right; nk++) {
+                if (nk >= 0 && nk < cols && share > need[nk]) need[nk] = share;
+              }
+            }
+          }
+        }
+        /* 先给每列保底宽度（避免短列被压成单字竖排），再把剩余宽度按
+         * 超出基础需求的部分分配给内容多的列，差异明显但不破坏可读性。 */
+        var minShare = Math.min(100 / cols * 0.72, 20);
+        var spare = Math.max(0, 100 - minShare * cols);
+        var base = Math.min.apply(null, need);
+        var extra = need.map(function (v) { return Math.max(0, v - base); });
+        var eTotal = extra.reduce(function (a, b) { return a + b; }, 0);
+        var pct = extra.map(function (v) {
+          return minShare + (eTotal > 0 ? spare * v / eTotal : spare / cols);
+        });
+        var rTotal = 0, maxIdx = 0;
+        for (var pi = 0; pi < cols; pi++) {
+          pct[pi] = Math.round(pct[pi] * 10) / 10;
+          rTotal += pct[pi];
+          if (pct[pi] > pct[maxIdx]) maxIdx = pi;
+        }
+        pct[maxIdx] = Math.round((pct[maxIdx] + 100 - rTotal) * 10) / 10;
+
         var html = [];
         var tableAttr = '';
         if (token.attrs) {
           token.attrs.forEach(function (a) { tableAttr += ' ' + a[0] + '="' + a[1] + '"'; });
         }
         html.push('<table' + tableAttr + '>');
+        html.push('<colgroup>');
+        pct.forEach(function (p) { html.push('<col style="width:' + p + '%">'); });
+        html.push('</colgroup>');
         html.push('<thead><tr>');
         for (var hc = 0; hc < cols; hc++) {
           var h = table[0][hc];

@@ -407,13 +407,16 @@ hr,
   font-weight: inherit !important;
 }
 
+/* 恢复真正的 table 布局并使用 fixed：列宽由渲染阶段生成的 <colgroup> 按内容长度分配，
+ * 内容多的列更宽、内容少的列更窄，避免浏览器 auto 布局把所有列压成近似等宽 */
 .markdown-body table {
+  display: table !important;
   width: 100%;
   max-width: 100%;
   margin: var(--sp-2) 0 !important;
   border-collapse: collapse !important;
   border-spacing: 0 !important;
-  table-layout: auto;
+  table-layout: fixed;
   border: 0 !important;
   background: transparent !important;
 }
@@ -453,17 +456,14 @@ hr,
   padding: 0.4rem 0.6rem !important;
   max-width: 100%;
   word-break: normal;
-  overflow-wrap: anywhere;
+  /* break-word 不影响 min-content 宽度计算，让 auto 布局能按内容长度分配列宽 */
+  overflow-wrap: break-word;
+  vertical-align: top;
 }
 
-.markdown-body table td {
+.markdown-body table td,
+.markdown-body table th {
   white-space: normal;
-}
-
-/* ↓ 表头不折行：nowrap，并移除 overflow-wrap: anywhere */
-.markdown-body table thead tr:first-child th,
-.markdown-body table tr:first-child th {
-  white-space: nowrap;
 }
 
 .markmap,
