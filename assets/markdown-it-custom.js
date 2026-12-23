@@ -179,9 +179,10 @@
         rows.forEach(function (r) { while (r.length < cols) r.push(''); });
 
         /* 方向合并语法（箭头格自身文字与样式忽略）：
-         *   > 写在右侧格：该格并入左侧格，左侧格向右扩展
-         *   < 写在左侧格：该格并入右侧格，右侧格向左扩展
-         * 连续箭头可一次跨多列，例如 A|>|> 得到 colspan=3，<|<|A 同理。
+         *   箭头指向哪一侧，箭头格就并入那一侧最近的普通格：
+         *   > 指向右：该格并入右侧格，右侧格向左扩展（colspan 增加）
+         *   < 指向左：该格并入左侧格，左侧格向右扩展（colspan 增加）
+         * 连续箭头可一次跨多列，例如 A|>|>|B 得到 B 的 colspan=3，A|<|<|B 得到 A 的 colspan=3。
          * left/right 分别记录宿主向左、向右吞并的列数，避免跨方向偏移错误。 */
         function parseCell(raw) {
           var st = extractCellStyle(raw);
@@ -195,19 +196,22 @@
         }
         var table = rows.map(function (row) { return row.map(parseCell); });
 
-        // 显式方向合并：箭头格找到最近的普通格作为吞并目标，按方向记入宿主左右扩展量。
+        // 显式方向合并：箭头指向哪一侧，就并入那一侧最近的普通格（跳过中间箭头与空格）。
         for (var ri = 0; ri < table.length; ri++) {
           for (var ci = 0; ci < cols; ci++) {
             var cell = table[ri][ci];
-            if (!cell.arrow) continue;
-            var t = cell.arrow === '>' ? ci - 1 : ci + 1;
-            if (cell.arrow === '>') {
-              while (t >= 0 && table[ri][t].arrow) t--;
-              if (t >= 0 && !table[ri][t].arrow) { table[ri][t].right++; cell.consumed = true; }
-            } else {
-              while (t < cols && table[ri][t].arrow) t++;
-              if (t < cols && !table[ri][t].arrow) { table[ri][t].left++; cell.consumed = true; }
+            if (!cell.arrow || cell.consumed) continue;
+            var dir = cell.arrow === '>' ? 1 : -1;
+            var t = ci + dir;
+            while (t >= 0 && t < cols && (table[ri][t].arrow || !table[ri][t].text)) t += dir;
+            if (t < 0 || t >= cols || table[ri][t].arrow) continue;
+            var host = table[ri][t];
+            var count = 0;
+            for (var k = ci; k !== t; k += dir) {
+              if (!table[ri][k].consumed) { table[ri][k].consumed = true; count++; }
             }
+            if (dir > 0) host.left += count;
+            else host.right += count;
           }
         }
 
