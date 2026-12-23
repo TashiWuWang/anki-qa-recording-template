@@ -458,9 +458,13 @@ hr,
   vertical-align: top;
 }
 
-.markdown-body table td,
-.markdown-body table th {
+.markdown-body table td {
   white-space: normal;
+}
+
+/* 表头不折行，列宽由浏览器按表头最小宽度自动撑开 */
+.markdown-body table th {
+  white-space: nowrap !important;
 }
 
 .markmap,
