@@ -267,6 +267,7 @@ hr,
   color: var(--text) !important;
   background: var(--surface) !important;
   margin: var(--sp-2) 0 !important;
+  overflow-x: auto;
 }
 
 .markdown-body p {
@@ -412,7 +413,8 @@ hr,
 .markdown-body table {
   display: table !important;
   width: 100%;
-  max-width: 100%;
+  min-width: 32rem;
+  max-width: none;
   margin: var(--sp-2) 0 !important;
   border-collapse: collapse !important;
   border-spacing: 0 !important;
