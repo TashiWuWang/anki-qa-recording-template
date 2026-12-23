@@ -267,7 +267,6 @@ hr,
   color: var(--text) !important;
   background: var(--surface) !important;
   margin: var(--sp-2) 0 !important;
-  overflow-x: auto;
 }
 
 .markdown-body p {
@@ -408,17 +407,15 @@ hr,
   font-weight: inherit !important;
 }
 
-/* 恢复真正的 table 布局并使用 fixed：列宽由渲染阶段生成的 <colgroup> 按内容长度分配，
- * 内容多的列更宽、内容少的列更窄，避免浏览器 auto 布局把所有列压成近似等宽 */
+/* 恢复真正的 table 布局，列宽交给浏览器按内容自动计算，不做程序分配 */
 .markdown-body table {
   display: table !important;
   width: 100%;
-  min-width: 32rem;
-  max-width: none;
+  max-width: 100%;
   margin: var(--sp-2) 0 !important;
   border-collapse: collapse !important;
   border-spacing: 0 !important;
-  table-layout: fixed;
+  table-layout: auto;
   border: 0 !important;
   background: transparent !important;
 }
@@ -456,9 +453,7 @@ hr,
 .markdown-body table th {
   color: var(--text) !important;
   padding: 0.4rem 0.6rem !important;
-  max-width: 100%;
   word-break: normal;
-  /* break-word 不影响 min-content 宽度计算，让 auto 布局能按内容长度分配列宽 */
   overflow-wrap: break-word;
   vertical-align: top;
 }

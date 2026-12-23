@@ -263,93 +263,12 @@
           return '<' + tag + a + '>';
         }
 
-        /* 按内容长度自动分配列宽：
-         * 只统计未合并的普通单元格（colspan=1 且 rowspan=1），合并格不参与列宽计算；
-         * 每列取该列最长单元格的视觉宽度（中文按 1、ASCII 按 0.55），
-         * 表头权重略低以免等长表头把各列拉成均分。
-         * 结果输出为 <colgroup> 百分比，配合 table-layout:fixed 生效。 */
-        function visualWidth(s) {
-          var w = 0;
-          for (var i = 0; i < s.length; i++) {
-            w += s.charCodeAt(i) > 0x2e80 ? 1 : 0.55;
-          }
-          return w;
-        }
-        function cellNeed(text) {
-          var s = String(text == null ? '' : text);
-          s = s.replace(/<[^>]*>/g, ' ')
-               .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-               .replace(/[*_~`]/g, '')
-               .replace(/&nbsp;/gi, ' ')
-               .replace(/&lt;/g, '<')
-               .replace(/&gt;/g, '>');
-          var parts = s.split(/(?:<br\s*\/?>|\s{2,}|\n)/i);
-          var max = 0, sum = 0;
-          parts.forEach(function (p) {
-            var w = visualWidth(p.trim());
-            if (w > max) max = w;
-            sum += w;
-          });
-          return Math.max(max, sum * 0.45);
-        }
-        var need = [];
-        for (var nc = 0; nc < cols; nc++) need.push(0);
-        for (var nr = 0; nr < table.length; nr++) {
-          for (var nci = 0; nci < cols; nci++) {
-            var nc2 = table[nr][nci];
-            // 合并格（横向或纵向）不参与列宽统计
-            if (nc2.consumed || nc2.left || nc2.right || nc2.rowspan > 1) continue;
-            var demand = cellNeed(nc2.text) * (nr === 0 ? 0.65 : 1);
-            if (demand > need[nci]) need[nci] = demand;
-          }
-        }
-        /* 按最长单元格需求直接分配，附加单元格左右内边距当量；
-         * 低于下限的列钳到下限，其余列按需求比例瓜分剩余宽度，避免短列竖排。 */
-        var pad = 2;
-        var weight = need.map(function (v) { return v + pad; });
-        var floor = Math.min(100 / cols * 0.8, 22);
-        /* 迭代钳制：低于下限的列固定为下限，其余列按最长内容需求瓜分剩余宽度 */
-        var pct = [], fixed = [];
-        for (var fi = 0; fi < cols; fi++) { pct.push(-1); fixed.push(false); }
-        for (var pass = 0; pass < cols; pass++) {
-          var wTotal = 0, rest = 100;
-          for (var ti = 0; ti < cols; ti++) {
-            if (!fixed[ti]) wTotal += weight[ti];
-            else rest -= pct[ti];
-          }
-          var changed = false;
-          for (var ci = 0; ci < cols; ci++) {
-            if (fixed[ci]) continue;
-            if (wTotal > 0 && rest * weight[ci] / wTotal < floor) {
-              pct[ci] = floor;
-              fixed[ci] = true;
-              changed = true;
-            }
-          }
-          if (!changed) {
-            for (var ai = 0; ai < cols; ai++) {
-              if (!fixed[ai]) pct[ai] = wTotal > 0 ? rest * weight[ai] / wTotal : rest / cols;
-            }
-            break;
-          }
-        }
-        var rTotal = 0, maxIdx = 0;
-        for (var pi = 0; pi < cols; pi++) {
-          pct[pi] = Math.round(pct[pi] * 10) / 10;
-          rTotal += pct[pi];
-          if (pct[pi] > pct[maxIdx]) maxIdx = pi;
-        }
-        pct[maxIdx] = Math.round((pct[maxIdx] + 100 - rTotal) * 10) / 10;
-
         var html = [];
         var tableAttr = '';
         if (token.attrs) {
           token.attrs.forEach(function (a) { tableAttr += ' ' + a[0] + '="' + a[1] + '"'; });
         }
         html.push('<table' + tableAttr + '>');
-        html.push('<colgroup>');
-        pct.forEach(function (p) { html.push('<col style="width:' + p + '%">'); });
-        html.push('</colgroup>');
         html.push('<thead><tr>');
         for (var hc = 0; hc < cols; hc++) {
           var h = table[0][hc];
