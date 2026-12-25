@@ -42,6 +42,12 @@ def sha256(path):
     return digest.hexdigest()
 
 
+def write_text_lf(path, text):
+    """按 LF 换行、UTF-8 无 BOM 写入文本，避免 Windows 下写出 CRLF。"""
+    with path.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+
+
 def main():
     """导出模板、样式和被引用的媒体文件，并生成清单。"""
     parser = argparse.ArgumentParser(description="从 Anki 导出卡片模板与媒体引用")
@@ -74,9 +80,9 @@ def main():
 
     template_dir = ROOT / "templates"
     template_dir.mkdir(parents=True, exist_ok=True)
-    (template_dir / "front.html").write_text(front, encoding="utf-8")
-    (template_dir / "back.html").write_text(back, encoding="utf-8")
-    (template_dir / "styling.css").write_text(css, encoding="utf-8")
+    write_text_lf(template_dir / "front.html", front)
+    write_text_lf(template_dir / "back.html", back)
+    write_text_lf(template_dir / "styling.css", css)
 
     sources = {"front.html": front, "back.html": back, "styling.css": css}
     # 同时识别静态 src/href 与模板里的动态 loadScript/loadCss 调用。
@@ -117,10 +123,12 @@ def main():
             }
         )
 
-    (ROOT / "media-references.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    write_text_lf(
+        ROOT / "media-references.json",
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
     )
-    (ROOT / "model-info.json").write_text(
+    write_text_lf(
+        ROOT / "model-info.json",
         json.dumps(
             {
                 "model_name": args.model,
@@ -138,7 +146,6 @@ def main():
             indent=2,
         )
         + "\n",
-        encoding="utf-8",
     )
     print(f"笔记类型：{args.model}，字段：{fields}")
     print(f"媒体引用：{len(manifest)} 个文件已复制")

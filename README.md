@@ -93,6 +93,10 @@ python tools/export_from_anki.py --media-dir "<你的 collection.media 路径>"
 
 也可设置环境变量 `ANKI_MEDIA_DIR` 代替 `--media-dir`；`--model` 可指定其他笔记类型，默认 `问答题`。脚本只读取模板、样式和指定媒体目录中的引用文件，不读取笔记内容、不统计笔记数量、不写入本地路径。
 
+## 文件格式约定
+
+仓库内所有文本文件统一为 **UTF-8 无 BOM + LF 换行 + 文件末尾保留一个换行**，由 `.gitattributes`（`* text=auto eol=lf`）约束；`.apkg` 等二进制文件显式标记为 binary。`tools/export_from_anki.py` 已按 LF 写入，重新导出不会打回 CRLF。
+
 ## 引用的开源项目
 
 随项目分发（`assets/`）：

@@ -1,0 +1,16 @@
+# 统一文本换行与编码：仓库内一律 LF（UTF-8 无 BOM）
+* text=auto eol=lf
+
+# 明确的二进制文件，避免被当作文本处理
+*.apkg binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.bmp binary
+*.zip binary
+*.wav binary
+*.mp3 binary
+*.woff binary
+*.woff2 binary

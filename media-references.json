@@ -12,16 +12,16 @@
     "referenced_in": [
       "back.html"
     ],
-    "size_bytes": 18114,
-    "sha256": "0b21eb70c16dd56011d25eaf952d0bcffbbc9150928c874a4f40a5e1acbf7cf5"
+    "size_bytes": 17673,
+    "sha256": "6311ee3d25178cb85281d99da1803ffd6d6fe1832a4170241f30882b445aa869"
   },
   {
     "filename": "markdown-it.min.js",
     "referenced_in": [
       "back.html"
     ],
-    "size_bytes": 100786,
-    "sha256": "391f2aa638e75e6c7859d0a5c5650ef0956722a45998f17e05b83bc655778e1e"
+    "size_bytes": 100787,
+    "sha256": "758061fd114ea825a7864ad8a4aeffa4ab97233b1ff9924f51e9bb635c0776f2"
   },
   {
     "filename": "markmap-autoloader.js",
