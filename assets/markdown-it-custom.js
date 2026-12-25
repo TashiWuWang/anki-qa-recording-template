@@ -305,9 +305,18 @@
     return { class: cls.join(' '), id: id };
   }
 
+  /* 把样式写到 token 上。class 做合并而不是覆盖：
+   * 连续写多行独立样式（`{.red}` 后再 `{.bold}`）、或行尾样式与独立样式行同时出现时，
+   * 早先的实现会让后一次直接覆盖前一次，导致前面的 class 丢失。 */
   function applyStyle(token, style) {
     if (!token || !style) return;
-    if (style.class) token.attrSet('class', style.class);
+    if (style.class) {
+      var merged = String(token.attrGet('class') || '').split(/\s+/).filter(Boolean);
+      style.class.split(/\s+/).forEach(function (name) {
+        if (name && merged.indexOf(name) === -1) merged.push(name);
+      });
+      token.attrSet('class', merged.join(' '));
+    }
     if (style.id) token.attrSet('id', style.id);
   }
 

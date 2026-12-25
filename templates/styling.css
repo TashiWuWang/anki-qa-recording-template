@@ -349,20 +349,6 @@ hr,
   background: var(--zebra-even) !important;
 }
 
-.markdown-body li.zd::marker { color: var(--blue); }
-.markdown-body li.fz::marker { color: var(--yellow); }
-.markdown-body li.cw::marker { color: var(--red); }
-
-.markdown-body li.zd {
-  box-shadow: inset 1px 0 0 var(--blue);
-}
-.markdown-body li.fz {
-  box-shadow: inset 1px 0 0 var(--yellow);
-}
-.markdown-body li.cw {
-  box-shadow: inset 1px 0 0 var(--red);
-}
-
 .markdown-body pre {
   padding: 0.35rem 0.6rem !important;
   margin: var(--sp-2) 0 !important;
@@ -558,11 +544,6 @@ markmap-view,
   border-color: var(--ap-rec);
 }
 
-.ap-btn.ap-cancel:not(:disabled) {
-  color: var(--red);
-  border-color: var(--red);
-}
-
 .ap-state {
   font-size: 0.95rem;
   color: var(--ap-sub);
@@ -727,7 +708,6 @@ img { opacity: var(--img-opacity); }
 .back table th[data-g="odd"]  { background: var(--zebra-odd)  !important; }
 .back table td[data-g="even"],
 .back table th[data-g="even"] { background: var(--zebra-even) !important; }
-.back table td[rowspan][data-g] { box-shadow: inset 2px 0 0 var(--line-strong); }
 
 .kp{
   word-break: keep-all !important;
@@ -739,5 +719,5 @@ img { opacity: var(--img-opacity); }
   border-left: 0 !important;
 }
 
-/* 左列竖线若来自 Anki 原生表格 rowspan 编号列的 inset 阴影，一并去掉 */
+/* Anki 原生表格的 rowspan 编号列会带一条 inset 竖线，这里统一去掉 */
 .back table td[rowspan][data-g] { box-shadow: none !important; }

@@ -21,6 +21,7 @@ addon/问答题录音助手/               桌面 Anki 配套插件源码
 media-references.json              引用清单：文件名、引用位置、大小、SHA-256
 model-info.json                    模板元信息：字段与卡片名
 tools/export_from_anki.py          从 Anki 重新导出的脚本
+tests/                             回归测试（直接加载 assets/ 里的脚本运行）
 THIRD-PARTY-NOTICES.md             第三方组件署名与许可说明
 licenses/                          第三方许可证全文
 LICENSE-APACHE-2.0.txt             Apache License 2.0 全文
@@ -92,6 +93,17 @@ python tools/export_from_anki.py --media-dir "<你的 collection.media 路径>"
 ```
 
 也可设置环境变量 `ANKI_MEDIA_DIR` 代替 `--media-dir`；`--model` 可指定其他笔记类型，默认 `问答题`。脚本只读取模板、样式和指定媒体目录中的引用文件，不读取笔记内容、不统计笔记数量、不写入本地路径。
+
+## 自动化测试
+
+`tests/` 里是语法与模板逻辑的回归测试，不需要安装依赖，Node.js 18 及以上即可运行：
+
+```bash
+node tests/suite.js       # Markdown 语法与样式标记
+node tests/md-source.js   # getMdSource 的列表缩进处理
+```
+
+两个脚本失败时都会以非 0 退出码结束，可以直接接在 CI 或提交前检查里。`tests/md-source.js` 不复制模板逻辑：它从 `templates/back.html` 里按括号配平抽出 `getMdSource` 再执行，改模板就会同步被测。
 
 ## 文件格式约定
 
