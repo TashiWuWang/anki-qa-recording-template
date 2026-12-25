@@ -18,10 +18,16 @@
 </div>
 
 <script>
-(function(){
-  var AP = window.__apState || (window.__apState = {});
+function toggleBackDisplay() {
+    var el = document.querySelector('.drag-mask');
+    if (!el) return;
+    var hidden = (window.getComputedStyle(el).display === 'none');
+    el.style.display = hidden ? 'block' : 'none';
+    if (hidden) resetMaskTop();
+  };
+  var userJs1 = toggleBackDisplay;
 
-  function resetMaskTop() {
+function resetMaskTop() {
     var head = document.getElementById('apHead');
     var mask = document.querySelector('.drag-mask');
     if (!mask) return;
@@ -29,14 +35,9 @@
     if (head) mask.style.top = head.offsetHeight + 'px';
   }
 
-  window.toggleBackDisplay = function() {
-    var el = document.querySelector('.drag-mask');
-    if (!el) return;
-    var hidden = (window.getComputedStyle(el).display === 'none');
-    el.style.display = hidden ? 'block' : 'none';
-    if (hidden) resetMaskTop();
-  };
-  var userJs1 = window.toggleBackDisplay;
+
+(function(){
+  var AP = window.__apState || (window.__apState = {});
 
   function measure() {
     var h = document.getElementById('apHead');

@@ -291,7 +291,7 @@ hr,
 .markdown-body h6 {
   color: var(--text-strong) !important;
   margin: var(--sp-3) 0 var(--sp-2) !important;
-  text-indent: 1rem !important;
+  text-indent: 2rem !important;
   padding-bottom: 0 !important;
 }
 
