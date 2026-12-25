@@ -83,7 +83,7 @@
 </script>
 
 <script src="markdown-it.min.js"></script>
-<script src="markdown-it-custom.js?v=20261223g"></script>
+<script src="markdown-it-custom.js?v=20261226a"></script>
 <script src="markmap-autoloader.js"></script>
 
 <script>
@@ -110,7 +110,13 @@
         html = html.replace(/&(?:gt|lt|amp|quot|#39|nbsp);/gi, function(m) {
           return entities[m.toLowerCase()];
         });
-        html = html.replace(/(^|\n)[ \t]+([#>\-\*])/g, '$1$2');
+        // 行首缩进：1~3 个空格是合法的列表缩进（嵌套列表要保留）；
+        // 4 个空格以上（含制表符）会被 Markdown 当成代码块，这里压到 3 个空格，既不成代码块又能保持嵌套层级。
+        // 标记要覆盖无序符号与有序列表序号，否则缩进的有序列表会变成代码块。
+        html = html.replace(/(^|\n)([ \t]+)([#>\-\*\+]|\d+[.)])/g, function(m, lead, indent, mark) {
+          var width = indent.replace(/\t/g, '    ').length;
+          return lead + (width >= 4 ? '   ' : indent) + mark;
+        });
         html = html.replace(/(^|\n)([ \t]*\|[^\n]*(?:\n[ \t]*\|[^\n]*)+)/g, '\n\n$2\n\n');
         html = html.replace(/\n{3,}/g, '\n\n');
         return html;

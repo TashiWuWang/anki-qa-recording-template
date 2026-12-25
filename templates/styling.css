@@ -269,9 +269,14 @@ hr,
   margin: var(--sp-2) 0 !important;
 }
 
+/* Markdown 段落必须恢复正常空白处理：
+ * markdown-it 的 breaks 会把换行渲染成 `<br>\n`，若沿用全局 `p{white-space:pre-wrap}`，
+ * `<br>` 之后的换行符又会被当成一次换行，导致段落内每行之间多出一个空行。 */
+.md p,
 .markdown-body p {
   padding: 0 !important;
   margin: 0 0 var(--sp-2) !important;
+  white-space: normal !important;
 }
 
 .markdown-body p:last-child {
@@ -330,8 +335,9 @@ hr,
   margin-top: 0 !important;
 }
 
-.markdown-body li > ul > li,
-.markdown-body li > ol > li {
+/* 嵌套列表项不高亮：nth-child(n) 只用来提高优先级，压过上面的 :nth-child(odd/even)。 */
+.markdown-body li > ul > li:nth-child(n),
+.markdown-body li > ol > li:nth-child(n) {
   background: transparent !important;
 }
 

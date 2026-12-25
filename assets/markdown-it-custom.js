@@ -15,18 +15,14 @@
 })(typeof window !== 'undefined' ? window : this, function () {
   'use strict';
 
-  var styleLineReg = /^\{\s*((?:#[\w-]+|\.[\w-]+)(?:\s+[#.][\w-]+)*)\s*\}$/;
+  /* 允许 `{.a .b}` 与 `{.a.b#c}` 两种写法：标记之间可有空格也可以紧邻。 */
+  var styleLineReg = /^\{\s*([#.][\w-]+(?:\s*[#.][\w-]+)*)\s*\}$/;
 
   var styleParser = {
     parse: function (line) {
       var m = line.match(styleLineReg);
       if (!m) return null;
-      var cls = [], id = '';
-      m[1].trim().split(/\s+/).forEach(function (p) {
-        if (p[0] === '.') cls.push(p.slice(1));
-        else if (p[0] === '#') id = p.slice(1);
-      });
-      return { class: cls.join(' '), id: id };
+      return parseStyleMarks(m[1]);
     }
   };
 
@@ -132,15 +128,14 @@
         // 【新增】从单元格文本中提取 {} 样式标记（沿用 custom-style 语法：
         //   {.class} / {#id} / {.a .b#c} 等），把 class/id 上提到 <td>/<th>，
         // 并返回去掉标记后的纯文本。无标记时原样返回。
-        var cellStyleReg = /\{\s*((?:#[\w-]+|\.[\w-]+)(?:\s*[#.][\w-]+)*)\s*\}/g;
+        var cellStyleReg = /\{\s*([#.][\w-]+(?:\s*[#.][\w-]+)*)\s*\}/g;
         function extractCellStyle(text) {
           var s = String(text == null ? '' : text);
           var cls = [], id = '';
           s = s.replace(cellStyleReg, function (whole, inner) {
-            inner.trim().split(/\s+/).forEach(function (p) {
-              if (p[0] === '.') cls.push(p.slice(1));
-              else if (p[0] === '#') id = p.slice(1);
-            });
+            var st = parseStyleMarks(inner);
+            if (st.class) cls = cls.concat(st.class.split(' '));
+            if (st.id) id = st.id;
             return '';
           });
           return { text: s, class: cls.join(' '), id: id };
@@ -197,6 +192,7 @@
         var table = rows.map(function (row) { return row.map(parseCell); });
 
         // 显式方向合并：箭头指向哪一侧，就并入那一侧最近的普通格（跳过中间箭头与空格）。
+        // 没有目标（例如第一列的 `<`）时保持占位，避免该行单元格整体错位。
         for (var ri = 0; ri < table.length; ri++) {
           for (var ci = 0; ci < cols; ci++) {
             var cell = table[ri][ci];
@@ -297,68 +293,86 @@
   };
 
   /* ---------------- custom-style ---------------- */
+  /* 把 `{.a #b}` 这类标记里的 class / id 解析出来。
+   * 标记之间可以有空格，也可以连写（`.a.b#c`），所以按 `#`/`.` 逐个切分。 */
+  function parseStyleMarks(raw) {
+    var cls = [], id = '';
+    var marks = String(raw || '').match(/[#.][\w-]+/g) || [];
+    marks.forEach(function (p) {
+      if (p[0] === '.') cls.push(p.slice(1));
+      else id = p.slice(1);
+    });
+    return { class: cls.join(' '), id: id };
+  }
+
+  function applyStyle(token, style) {
+    if (!token || !style) return;
+    if (style.class) token.attrSet('class', style.class);
+    if (style.id) token.attrSet('id', style.id);
+  }
+
+  /* 行尾样式标记的作用对象：所在段落；列表项里的段落则提升到 `li`。 */
+  function ownerOfInline(tokens, idx) {
+    var open = tokens[idx - 1];
+    if (!open) return null;
+    if (open.type === 'paragraph_open') {
+      var prev = tokens[idx - 2];
+      return prev && prev.type === 'list_item_open' ? prev : open;
+    }
+    return /_open$/.test(open.type) ? open : null;
+  }
+
+  /* 独立样式行作用的对象：紧邻其前的那个块（段落 / 列表项 / 标题 / 表格 / 代码块等）。
+   * 早先的实现会跨过前一个段落继续往前找，导致 class 落到更早的列表项上；
+   * 这里按 token 的层级匹配，只认与上一块同级的开头 token，避免落到表格单元格等内部元素。 */
+  function ownerOfPreviousBlock(tokens, end) {
+    var stop = tokens[end];
+    if (!stop) return null;
+    if (/^(fence|code_block|hr|html_block|tm)$/.test(stop.type)) return stop;
+    var level = stop.level;
+    for (var i = end; i >= 0; i--) {
+      var t = tokens[i];
+      if (!/_open$/.test(t.type) || t.level !== level) continue;
+      if (t.type === 'paragraph_open') {
+        var prev = tokens[i - 1];
+        return prev && prev.type === 'list_item_open' ? prev : t;
+      }
+      return t;
+    }
+    return null;
+  }
+
   var customStyle = {
     name: 'custom-style',
     init: function (md) { md.styleParser = styleParser; },
     coreRule: function (state) {
       var tokens = state.tokens;
-      var inlineStyleReg = /\s*\{\s*((?:#[\w-]+|\.[\w-]+)(?:\s+[#.][\w-]+)*)\s*\}$/;
+      var inlineStyleReg = /\s*\{([#.][\w-]+(?:\s*[#.][\w-]+)*)\s*\}$/;
 
       for (var i = 0; i < tokens.length; i++) {
         var token = tokens[i];
         if (token.type !== 'inline' || !token.content) continue;
 
-        var m = token.content.match(inlineStyleReg);
-        if (m) {
-          var cls = [], id = '';
-          m[1].trim().split(/\s+/).forEach(function (p) {
-            if (p[0] === '.') cls.push(p.slice(1));
-            if (p[0] === '#') id = p.slice(1);
-          });
-          token.content = token.content.replace(inlineStyleReg, '');
+        var trimmed = token.content.trim();
 
-          var j = i - 1, target = null;
-          while (j >= 0) {
-            var t = tokens[j];
-            if (t.type === 'list_item_open') { target = t; break; }
-            if (t.type === 'paragraph_open') target = t;
-            if (/_open$/.test(t.type) && !target) target = t;
-            j--;
-          }
+        // 独立样式行：整行只有一个标记，作用到前一个块，并把这一行整段删掉（不留空段落）。
+        if (styleLineReg.test(trimmed) && i > 0 && i < tokens.length - 1 &&
+            tokens[i - 1].type === 'paragraph_open' &&
+            tokens[i + 1].type === 'paragraph_close') {
+          var target = ownerOfPreviousBlock(tokens, i - 2);
           if (target) {
-            if (cls.length) target.attrSet('class', cls.join(' '));
-            if (id) target.attrSet('id', id);
+            applyStyle(target, styleParser.parse(trimmed));
+            tokens.splice(i - 1, 3);
+            i -= 2;
           }
           continue;
         }
 
-        if (token.content.trim().match(styleLineReg)) {
-          if (i > 0 && i < tokens.length - 1 &&
-              tokens[i - 1].type === 'paragraph_open' &&
-              tokens[i + 1].type === 'paragraph_close') {
-            var style = styleParser.parse(token.content.trim());
-            if (style) {
-              var k = i - 2;
-              while (k >= 0) {
-                var tk = tokens[k];
-                if (tk.type === 'paragraph_close' || tk.type === 'inline' || tk.type === 'paragraph_open') {
-                  k--; continue;
-                }
-                if (tk.type === 'code_block' || tk.type === 'hr' || tk.type === 'tm' ||
-                    tk.type === 'table_open' || /_open$/.test(tk.type)) {
-                  break;
-                }
-                if (/_close$/.test(tk.type)) { k--; continue; }
-                k--;
-              }
-              if (k >= 0) {
-                if (style.class) tokens[k].attrSet('class', style.class);
-                if (style.id) tokens[k].attrSet('id', style.id);
-                tokens.splice(i - 1, 3);
-                i -= 2;
-              }
-            }
-          }
+        // 行尾样式：`文字{.class}`，作用到所在段落或列表项。
+        var m = token.content.match(inlineStyleReg);
+        if (m) {
+          token.content = token.content.replace(inlineStyleReg, '');
+          applyStyle(ownerOfInline(tokens, i), parseStyleMarks(m[1]));
         }
       }
     }

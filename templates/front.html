@@ -433,7 +433,19 @@
       AP.pendingSeq = 0;
 
       var a = { rec: null, stream: s, chunks: [], timer: null, sec: 0, paused: false, discarded: false };
-      var r = new MediaRecorder(s);
+      var r;
+      try {
+        r = new MediaRecorder(s);
+      } catch (err) {
+        // 浏览器不支持 MediaRecorder 时也要释放麦克风并解锁按钮，
+        // 否则会一直停在「⏳ 授权」，麦克风也一直占用。
+        s.getTracks().forEach(function(t){ t.stop(); });
+        resetRecControls('错误');
+        setTimeout(function(){
+          if (!AP.active && !AP.pendingSeq) stLabel.textContent = '待命';
+        }, 2500);
+        return;
+      }
       a.rec = r;
 
       r.ondataavailable = function(ev){
@@ -459,7 +471,16 @@
         tTime.textContent = '00:00:00';
       };
 
-      r.start();
+      try {
+        r.start();
+      } catch (err) {
+        s.getTracks().forEach(function(t){ t.stop(); });
+        resetRecControls('错误');
+        setTimeout(function(){
+          if (!AP.active && !AP.pendingSeq) stLabel.textContent = '待命';
+        }, 2500);
+        return;
+      }
       AP.active = a;
       a.timer = setInterval(function(){
         a.sec++;

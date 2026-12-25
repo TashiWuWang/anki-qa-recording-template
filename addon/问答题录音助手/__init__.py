@@ -60,11 +60,18 @@ def _local_card(origin):
 
 
 def _permission_kind(permission):
+    """把 Qt 的权限类型归成 audio / camera；其他类型返回 None（不插手）。"""
     types = QWebEnginePermission.PermissionType
-    return {
-        types.MediaAudioCapture: "audio",
-        types.MediaAudioVideoCapture: "camera",
-    }.get(permission.permissionType())
+    mapping = {}
+    for name, kind in (
+        ("MediaAudioCapture", "audio"),
+        ("MediaVideoCapture", "camera"),
+        ("MediaAudioVideoCapture", "camera"),
+    ):
+        value = getattr(types, name, None)
+        if value is not None:
+            mapping[value] = kind
+    return mapping.get(permission.permissionType())
 
 
 def _on_permission(web, permission):
@@ -87,6 +94,7 @@ def _on_feature(web, origin, feature):
     policy = getattr(QWebEnginePage, "PermissionPolicy", QWebEnginePage)
     kind = {
         getattr(features, "MediaAudioCapture", None): "audio",
+        getattr(features, "MediaVideoCapture", None): "camera",
         getattr(features, "MediaAudioVideoCapture", None): "camera",
     }.get(feature)
     if kind is None or not _local_card(origin):
