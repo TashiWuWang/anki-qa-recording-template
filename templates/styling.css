@@ -433,14 +433,6 @@ hr,
   border-top: 1px solid var(--line-strong) !important;
 }
 
-.markdown-body table tbody tr:nth-child(odd) {
-  background: var(--zebra-odd) !important;
-}
-
-.markdown-body table tbody tr:nth-child(even) {
-  background: var(--zebra-even) !important;
-}
-
 .markdown-body table td,
 .markdown-body table th {
   color: var(--text) !important;
@@ -704,8 +696,11 @@ img { opacity: var(--img-opacity); }
   color: color-mix(in srgb, var(--quote-fg) 80%, var(--surface-2));
 }
 
+/* 斑马纹按合并后的逻辑行由脚本写 data-g，行与单元格统一取色 */
+.back table tr[data-g="odd"],
 .back table td[data-g="odd"],
 .back table th[data-g="odd"]  { background: var(--zebra-odd)  !important; }
+.back table tr[data-g="even"],
 .back table td[data-g="even"],
 .back table th[data-g="even"] { background: var(--zebra-even) !important; }
 

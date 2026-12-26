@@ -205,6 +205,7 @@
       }
     }
 
+    /* 按合并后的视觉逻辑行交替配色：被 rowspan 覆盖的 DOM 行沿用同一逻辑行 */
     function colorRowspanGroups() {
       var back = document.querySelector('.back');
       if (!back) return;
@@ -224,24 +225,22 @@
           });
         });
 
-        var hasGroup = rows.some(function(tr) {
-          return Array.prototype.slice.call(tr.querySelectorAll('td, th')).some(function(c) {
-            return parseInt(c.getAttribute('rowspan'), 10) > 1;
-          });
-        });
-        if (!hasGroup) return;
-
-        var g = 0;
+        /* pending = 进入本行时仍被上方 rowspan 覆盖的剩余行数 */
+        var group = 0;
+        var pending = 0;
         rows.forEach(function(tr) {
-          var cells = Array.prototype.slice.call(tr.querySelectorAll('td, th'));
-          var hasRowspan = cells.some(function(c) {
-            return parseInt(c.getAttribute('rowspan'), 10) > 1;
-          });
-          if (hasRowspan) g++;
-          if (g === 0) return;
-          var tone = (g % 2 === 1) ? 'odd' : 'even';
+          var cells = Array.prototype.slice.call(tr.cells || tr.querySelectorAll('td, th'));
+          if (pending <= 0) group++;
+          var tone = (group % 2 === 1) ? 'odd' : 'even';
           tr.dataset.g = tone;
           cells.forEach(function(c) { c.dataset.g = tone; });
+
+          var nextSpan = 0;
+          cells.forEach(function(c) {
+            var r = parseInt(c.getAttribute('rowspan'), 10) || 1;
+            if (r > 1) nextSpan = Math.max(nextSpan, r - 1);
+          });
+          pending = Math.max(pending - 1, nextSpan);
         });
       });
     }
